@@ -136,7 +136,9 @@ export function CreateEventPage() {
             title: "Event created",
             description: "Share it — the first reservation locks the financial parameters.",
           });
-          navigate(`/app/events/${newId}`);
+          /* Live mode: the realm call does not return the new ID through the
+             wallet flow; land on the organizer dashboard. */
+          navigate(newId > 0 ? `/app/events/${newId}` : "/app/dashboard");
         },
         onError: (e) =>
           toast({

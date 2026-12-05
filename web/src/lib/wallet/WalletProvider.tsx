@@ -74,8 +74,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * Demo-mode wallet connection: simulated. Clearly labeled everywhere
-   * via isDemo. In live mode the Adena adapter (Phase 4E) takes over.
+   * Wallet connection. Demo mode simulates (clearly labeled). Live mode
+   * connects through the Adena browser extension (establish → account →
+   * chain check).
    */
   const connect = useCallback(async () => {
     if (mode === "demo") {
@@ -91,11 +92,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    /* Live-mode adapter is wired in Phase 4E. */
-    setWallet({
-      status: "disconnected",
-      error: "Live wallet is not wired in this build yet.",
-    });
+    /* Live mode: Adena extension. */
+    setWallet((w) => ({ ...w, status: "connecting", error: undefined }));
+    try {
+      const { adenaConnect } = await import("@/lib/wallet/adena");
+      const account = await adenaConnect();
+      setWallet({
+        status: "connected",
+        address: account.address,
+        balanceUgnot: account.balanceUgnot,
+        chainId: account.chainId,
+      });
+    } catch (err) {
+      setWallet({
+        status: "disconnected",
+        error: err instanceof Error ? err.message : "Connection failed.",
+      });
+    }
   }, [mode]);
 
   const disconnect = useCallback(() => {

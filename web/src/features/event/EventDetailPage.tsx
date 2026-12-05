@@ -13,11 +13,13 @@ import { CountdownTimer } from "@/components/app/CountdownTimer";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useEvent, useMySpots } from "@/hooks/useEvents";
 import {
+  useAcceptTransfer,
   useOfferTransfer,
   useReserve,
   useRevokeTransferOffer,
   looksLikeAddress,
 } from "@/hooks/useMutations";
+import { useIncomingOffer } from "@/hooks/useEvents";
 import { useNow } from "@/hooks/useNow";
 import {
   EventStatus,
@@ -52,6 +54,7 @@ export function EventDetailPage() {
   const [transferTo, setTransferTo] = useState("");
 
   const reserve = useReserve();
+  const acceptTransfer = useAcceptTransfer();
   const offerTransfer = useOfferTransfer();
   const revokeOffer = useRevokeTransferOffer();
 
@@ -59,6 +62,9 @@ export function EventDetailPage() {
     () => pairs?.find((p) => p.event.id === id)?.reservation,
     [pairs, id],
   );
+
+  /* Another holder may have offered their spot to this wallet. */
+  const incomingOffer = useIncomingOffer(id);
 
   const notifyError = (err: unknown) => {
     const message = err instanceof Error ? err.message : "Something went wrong.";
@@ -208,6 +214,34 @@ export function EventDetailPage() {
         )}
       </Card>
 
+      {/* ---- incoming transfer offer ---- */}
+      {incomingOffer.data && !myReservation && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-accent-strong/40 p-5">
+          <p className="text-[15px] leading-relaxed text-ink">
+            <span className="num font-semibold">
+              {shortAddress(incomingOffer.data)}
+            </span>{" "}
+            offered their spot to you — free to accept.
+          </p>
+          <Button
+            loading={acceptTransfer.isPending}
+            onClick={() =>
+              acceptTransfer.mutate(id, {
+                onSuccess: () =>
+                  toast({
+                    tone: "success",
+                    title: "Spot transferred to you",
+                    description: "The reservation is now yours.",
+                  }),
+                onError: notifyError,
+              })
+            }
+          >
+            Accept spot
+          </Button>
+        </Card>
+      )}
+
       {/* ---- guest panel ---- */}
       <Card className="p-5">
         {myReservation ? (
@@ -350,7 +384,9 @@ export function EventDetailPage() {
             <Button
               loading={reserve.isPending}
               onClick={() =>
-                reserve.mutate(id, {
+                reserve.mutate(
+                  { eventId: id, depositUgnot: event.depositUgnot },
+                  {
                   onSuccess: () => {
                     setReserveOpen(false);
                     toast({
@@ -363,7 +399,8 @@ export function EventDetailPage() {
                     setReserveOpen(false);
                     notifyError(e);
                   },
-                })
+                },
+                )
               }
             >
               Lock {formatGnot(event.depositUgnot)} GNOT

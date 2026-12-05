@@ -13,7 +13,7 @@ import { CountdownTimer } from "@/components/app/CountdownTimer";
 import { StatCard } from "@/components/app/StatCard";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
 import { useApp } from "@/lib/wallet/WalletProvider";
-import { useEvent } from "@/hooks/useEvents";
+import { useEvent, useEventQR } from "@/hooks/useEvents";
 import {
   useActivateCheckIn,
   useCancelEvent,
@@ -23,7 +23,6 @@ import {
 import { useNow } from "@/hooks/useNow";
 import { EventStatus } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
-import { getDemoEventQR } from "@/lib/demo/store";
 
 /**
  * Manage event — organizer controls mapped 1:1 to realm entry points:
@@ -36,6 +35,7 @@ export function ManageEventPage() {
   const { toast } = useToast();
   const { wallet, isDemo } = useApp();
   const { data: event, isLoading } = useEvent(id);
+  const qrQuery = useEventQR(id);
   const nowSec = useNow(1_000) / 1000;
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -93,7 +93,7 @@ export function ManageEventPage() {
   const live = event.status === EventStatus.CheckInActive;
   const ended = nowSec >= event.endTime;
   const inWindow = nowSec >= event.checkInOpen && !ended;
-  const qrPayload = isDemo ? getDemoEventQR(id) : "";
+  const qrPayload = isDemo ? (qrQuery.data ?? "") : (qrQuery.data ?? "");
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">

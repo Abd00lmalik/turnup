@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useDemoBalance } from "@/lib/wallet/useDemoBalance";
-import { CHAIN_ID, GNO_RPC_URL, LIVE_MODE_AVAILABLE } from "@/lib/config";
+import { CHAIN_ID, GNO_RPC_URL, LIVE_MODE_AVAILABLE, REALM_PATH } from "@/lib/config";
 import { copyText, formatGnot } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
@@ -151,6 +151,12 @@ export function ProfilePage() {
               {isDemo ? "Simulated (demo)" : "Adena"}
             </dd>
           </div>
+          {!isDemo && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Realm</dt>
+              <dd className="num truncate font-semibold text-ink">{REALM_PATH}</dd>
+            </div>
+          )}
         </dl>
       </Card>
 

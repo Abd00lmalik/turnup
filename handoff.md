@@ -40,19 +40,15 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by 44 unit tests + 2 golden filetests.
 - Repository scaffolding, documentation set, git hooks workflow.
 
-**In progress:** Phase 4 (frontend) — Stages 4B, 4C and 4D complete. The
-`web/` SPA now carries the full application experience: app shell with
-mobile bottom tab bar (Home/Explore/My Spots/Dashboard/Profile) and desktop
-top nav, role-adaptive (guest + organizer in one wallet), Home with next
-spot and locked-total, Explore with search/filters, My Spots with
-active/past history, dual-role Dashboard (guest deposit states +
-organizer stats), event detail with reserve/transfer flows,
-organizer Manage page (activate check-in, QR display with realm-format
-payload, rotate secret, cancel, settle), three-step Create wizard with
-contract-mirroring validation, Profile (wallet/mode/network), Scan page
-(camera QR decoding via jsQR + manual fallback), an in-memory demo store
-that mirrors realm guards and the status machine (session-persisted,
-clearly labeled), and lazy-loaded route code splitting.
+**In progress:** Phase 4 (frontend) — Stages 4B, 4C, 4D and 4E complete.
+The live blockchain layer is now wired end-to-end: reads through
+`@gnolang/gno-js-client` v4 (verified against Onyx during 4A), writes
+through the Adena browser-extension wallet with full error-code mapping
+and an on-chain confirmation gate (nothing shows as success before
+inclusion in a block). Live mode activates only when VITE_REALM_PATH is
+configured (undeployed until Phase 5); demo mode remains clearly
+labeled. 43 unit tests pin the demo store against the realm's guard
+rules and the QR/format/parsing layers.
 
 **Git note (2026-12-05):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle, so
@@ -122,6 +118,18 @@ settle), CreateEventPage (3-step wizard, contract-mirror validation),
 ProfilePage, ScanPage (jsQR camera + manual entry), demo store with
 realm-mirroring guards (lib/demo/store.ts), data hooks + mutation hooks
 (mode-branching, demo wired, live stubbed for 4E), session persistence | Phase 4D: complete app experience on demo data |
+| 2026-12-05 | `web/` (Phase 4E) | live blockchain layer:
+`lib/gno/client.ts` (singleton RPC provider), `lib/gno/views.ts`
+(live reads — public views + documented qeval state expressions,
+Render("") table parse, per-event single-expression reads,
+wallet reservation reads, incoming-offer detection, GetEventQR),
+`lib/gno/tx.ts` (all 12 realm entry points as /vm.m_call builders,
+secret generation), `lib/wallet/adena.ts` (Adena adapter: establish,
+account, chain check, DoContract, code→message mapping, tx hash
+extraction), confirmation gate + mode-branching in data/mutation hooks,
+QR + incoming-offer hooks, 43 unit tests (store guards vs realm rules,
+QR parse, format, Render/event parse) | Phase 4E: real chain + wallet
+integration behind the same UI; demo default until deployment |
 
 ## Architecture
 

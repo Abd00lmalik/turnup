@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useCheckIn } from "@/hooks/useMutations";
-import { QR_PAYLOAD_PREFIX } from "@/lib/gno/constants";
+import { parseCheckInPayload } from "@/lib/gno/qr";
 
 /**
  * Scan to check in.
@@ -21,23 +21,6 @@ import { QR_PAYLOAD_PREFIX } from "@/lib/gno/constants";
  * store with the same rules) independently verifies the reservation and the
  * check-in window.
  */
-
-interface ParsedPayload {
-  eventId: number;
-  secret: string;
-}
-
-function parsePayload(raw: string): ParsedPayload | null {
-  const value = raw.trim();
-  if (value.startsWith(QR_PAYLOAD_PREFIX)) {
-    const rest = value.slice(QR_PAYLOAD_PREFIX.length);
-    const parts = rest.split("/");
-    if (parts.length === 2 && Number.isInteger(Number(parts[0])) && parts[1] !== "") {
-      return { eventId: Number(parts[0]), secret: parts[1] };
-    }
-  }
-  return null;
-}
 
 export function ScanPage() {
   const navigate = useNavigate();
@@ -61,7 +44,7 @@ export function ScanPage() {
 
   /** Perform the check-in once per unique payload. */
   const handlePayload = useCallback(
-    (parsed: ParsedPayload) => {
+    (parsed: { eventId: number; secret: string }) => {
       const key = `${parsed.eventId}:${parsed.secret}`;
       if (handledRef.current === key) return;
       handledRef.current = key;
@@ -157,7 +140,7 @@ export function ScanPage() {
               inversionAttempts: "attemptBoth",
             });
             if (code?.data) {
-              const parsed = parsePayload(code.data);
+              const parsed = parseCheckInPayload(code.data);
               if (parsed) {
                 setLastResult(null);
                 handlePayload(parsed);
@@ -176,7 +159,7 @@ export function ScanPage() {
     };
   }, [cameraState, handlePayload]);
 
-  const manualParsed = parsePayload(manualPayload);
+  const manualParsed = parseCheckInPayload(manualPayload);
 
   if (!wallet.address) {
     return (

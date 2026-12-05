@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import {
   getDemoEvent,
+  getDemoEventQR,
   getDemoEvents,
   getDemoReservations,
 } from "@/lib/demo/store";
@@ -21,8 +22,8 @@ export function useEvents() {
     queryKey: ["events", mode],
     queryFn: async () => {
       if (mode === "demo") return getDemoEvents();
-      /* live — Phase 4E */
-      throw new Error("Live data source not wired in this build yet.");
+      const { fetchEventsLive } = await import("@/lib/gno/views");
+      return fetchEventsLive();
     },
     staleTime: mode === "demo" ? 0 : 15_000,
   });
@@ -34,7 +35,8 @@ export function useEvent(eventId: number) {
     queryKey: ["event", mode, eventId],
     queryFn: async () => {
       if (mode === "demo") return getDemoEvent(eventId);
-      throw new Error("Live data source not wired in this build yet.");
+      const { fetchEventLive } = await import("@/lib/gno/views");
+      return fetchEventLive(eventId);
     },
     staleTime: mode === "demo" ? 0 : 15_000,
   });
@@ -48,7 +50,8 @@ export function useMyReservations() {
     queryFn: async () => {
       if (!wallet.address) return [];
       if (mode === "demo") return getDemoReservations();
-      throw new Error("Live data source not wired in this build yet.");
+      const { fetchMyReservationsLive } = await import("@/lib/gno/views");
+      return fetchMyReservationsLive(wallet.address);
     },
     enabled: Boolean(wallet.address),
     staleTime: mode === "demo" ? 0 : 15_000,
@@ -63,10 +66,14 @@ export function useMySpots() {
   const pairs =
     reservations.data && events.data
       ? reservations.data
-          .map((r) => ({
-            reservation: r,
-            event: events.data.find((e) => e.id === r.eventId),
-          }))
+          .map((r) => {
+            const event = events.data.find((e) => e.id === r.eventId);
+            /* Display enrichment (not business logic): historical states
+               report no outstanding deposit — show the event's locked amount. */
+            const depositUgnot =
+              r.depositUgnot > 0 || !event ? r.depositUgnot : event.depositUgnot;
+            return { reservation: { ...r, depositUgnot }, event };
+          })
           .filter((p): p is { reservation: MyReservationInfo; event: EventInfo } =>
             Boolean(p.event),
           )
@@ -77,4 +84,41 @@ export function useMySpots() {
     isLoading: reservations.isLoading || events.isLoading,
     error: reservations.error ?? events.error,
   };
+}
+
+/**
+ * The event's shared check-in QR payload.
+ * Demo: the demo store; live: the realm's public GetEventQR view.
+ */
+export function useEventQR(eventId: number, enabled = true) {
+  const { mode } = useApp();
+  return useQuery<string>({
+    queryKey: ["event-qr", mode, eventId],
+    queryFn: async () => {
+      if (mode === "demo") return getDemoEventQR(eventId);
+      const { fetchEventQRLive } = await import("@/lib/gno/views");
+      return fetchEventQRLive(eventId);
+    },
+    enabled,
+    staleTime: mode === "demo" ? 0 : 15_000,
+  });
+}
+
+/**
+ * A reservation another holder offered TO the connected wallet
+ * (the transfer-accept flow). Demo mode has no incoming offers.
+ */
+export function useIncomingOffer(eventId: number) {
+  const { mode, wallet } = useApp();
+  return useQuery<string | null>({
+    queryKey: ["incoming-offer", mode, eventId, wallet.address],
+    queryFn: async () => {
+      if (!wallet.address) return null;
+      if (mode === "demo") return null;
+      const { fetchIncomingOfferLive } = await import("@/lib/gno/views");
+      return fetchIncomingOfferLive(eventId, wallet.address);
+    },
+    enabled: Boolean(wallet.address),
+    staleTime: mode === "demo" ? 0 : 15_000,
+  });
 }

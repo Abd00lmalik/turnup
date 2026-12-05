@@ -10,7 +10,7 @@ import type { MyReservationInfo } from "@/lib/types";
 import { ReservationState } from "@/lib/gno/constants";
 
 export const DEMO_WALLET = {
-  address: "g1turnupdemowallet00000000000000000",
+  address: "g1turnupdemowallet0000000000000000000000",
   /** Demo balance shown in the wallet chip — 128 GNOT. */
   balanceUgnot: 128_000_000,
 };
