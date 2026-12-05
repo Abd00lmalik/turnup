@@ -1,32 +1,53 @@
-import { LogoLockup, LogoMark } from "@/design/Logo";
+import { useNavigate } from "react-router-dom";
+import { LogoLockup } from "@/design/Logo";
 import { Button } from "@/components/ui/Button";
+import { Hero } from "@/features/landing/sections/Hero";
+import { HowItWorks } from "@/features/landing/sections/HowItWorks";
+import { Features } from "@/features/landing/sections/Features";
+import { EventPreview } from "@/features/landing/sections/EventPreview";
+import { Organizers } from "@/features/landing/sections/Organizers";
+import { Footer } from "@/features/landing/sections/Footer";
+
+function LandingHeader() {
+  const navigate = useNavigate();
+  return (
+    <header className="sticky top-0 z-[var(--z-nav)] border-b border-border/70 bg-cream/85 backdrop-blur-md">
+      <nav
+        aria-label="Primary"
+        className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-3.5"
+      >
+        <a href="/" aria-label="TurnUp home" className="shrink-0">
+          <LogoLockup size={24} />
+        </a>
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <Button variant="ghost" size="sm" onClick={() => navigate("/app/explore")}>
+            Explore
+          </Button>
+          <Button size="sm" onClick={() => navigate("/app/home")}>
+            Open app
+          </Button>
+        </div>
+      </nav>
+    </header>
+  );
+}
 
 /**
- * Landing page — Stage 4C will expand this into the full narrative
- * (hero, three-step flow, features, event preview, organizer section,
- * footer). Placeholder shell for the 4B foundation commit.
+ * Landing page — the public story of TurnUp:
+ * hero → how it works → features → event preview → organizers → footer.
  */
 export function LandingPage() {
   return (
-    <main id="main-content" className="min-h-dvh">
-      <nav aria-label="Primary" className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <LogoLockup size={26} />
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm">
-            Explore events
-          </Button>
-          <Button size="sm">Open app</Button>
-        </div>
-      </nav>
-      <section className="mx-auto max-w-6xl px-6 pt-16 pb-24 text-center">
-        <LogoMark size={56} className="mx-auto text-accent" />
-        <h1 className="mx-auto mt-6 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-ink sm:text-6xl">
-          Make every spot count
-        </h1>
-        <p className="mx-auto mt-4 max-w-xl text-lg text-ink-muted">
-          Reserve your spot. Show up. Get your deposit back.
-        </p>
-      </section>
-    </main>
+    <div className="min-h-dvh bg-cream">
+      <LandingHeader />
+      <main id="main-content">
+        <Hero />
+        <HowItWorks />
+        <Features />
+        <EventPreview />
+        <Organizers />
+      </main>
+      <Footer />
+    </div>
   );
 }

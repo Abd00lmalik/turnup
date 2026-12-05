@@ -40,18 +40,19 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by 44 unit tests + 2 golden filetests.
 - Repository scaffolding, documentation set, git hooks workflow.
 
-**In progress:** Phase 4 (frontend) — Stage 4B complete. The `web/` Vite +
-React + TypeScript SPA scaffold exists with the full design token system
-(cream/orange palette, Plus Jakarta Sans + Inter self-hosted, tabular
-numerals), the seven-variant SVG logo pack ("the pin that checks in"),
-the foundational component library (Button/Input/Textarea/Modal/Toast/
-Tabs/Badge/StatusBadge/EmptyState/Skeleton/Card/Spinner), a living style
-guide at `/design`, and a scripted WCAG AA contrast verification
-(21/21 pairs pass). Landing page (4C) is the next stage.
+**In progress:** Phase 4 (frontend) — Stages 4B and 4C complete. `web/`
+now also carries the full landing page: sticky header, hero ("Make every
+spot count" / "Reserve your spot. Show up. Get your deposit back.") with a
+lightweight canvas pin animation (reduced-motion aware), three-step flow,
+six-feature grid, clearly-labeled demo event preview, organizer section,
+footer (real links only — no fabricated socials/partners), scroll-reveal
+animations, plus the shared `EventCard` and display models.
 
-**Unimplemented (on purpose):** deployment to any network, chunked
-settlement for very large events (documented option only), frontend
-pages beyond the 4B scaffold.
+**Git note (2026-12-05):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle, so
+post-commit pushes currently fail with `.git/PUSH_FAILED` markers. Local
+commits are intact; remote push is pending re-provision of a (rotated)
+fine-grained PAT.
 
 **Delivery (resolved 2026-12-05):** the public repository
 `Abd00lmalik/turnup` exists and the full Phase 3 history has been pushed to
@@ -101,6 +102,12 @@ EmptyState, Skeleton, Modal, Toast, Tabs, Spinner), domain constants
 mirroring `r/turnup/types.gno`, display formatting helpers,
 `/design` style guide, WCAG contrast checker | Phase 4B: brand &
 design system foundation; contract-facing constants kept in one place |
+| 2026-12-05 | `web/` (Phase 4C) | landing page: header, hero + canvas
+animation (reduced-motion aware), HowItWorks, Features, EventPreview
+(labeled demo data), Organizers, Footer, `Reveal` scroll animations,
+shared `EventCard`, display models (`lib/types.ts`), demo dataset
+(`lib/demo/events.ts`, clearly marked) | Phase 4C: public landing
+experience |
 
 ## Architecture
 
