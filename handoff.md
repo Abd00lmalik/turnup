@@ -71,7 +71,8 @@ commits are prepared and verified.
 | 2026-12-05 | `LICENSE`, `.gitignore` | MIT + hygiene | repo initialization |
 
 Commit hashes for the initial pushes are recorded under "Git status" below
-and should be appended here by future changes.
+and should be appended here by future changes. This change adds the realm
+implementation sources (commit 2 of the Phase 3 push series).
 
 ## Architecture
 
