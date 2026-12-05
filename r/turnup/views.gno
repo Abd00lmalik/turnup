@@ -5,9 +5,57 @@ import (
 	"strings"
 )
 
-// The view functions below return only scalars and fresh slices; they never
-// expose internal maps, pointers or the Reservation/Event structs
-// themselves, so callers cannot mutate realm state through a view.
+// The view functions below return only scalars, fresh slices and fresh value
+// structs; they never expose internal maps, pointers or the
+// Reservation/Event structs themselves, so callers cannot mutate realm state
+// through a view.
+
+// AllEventIDs returns the IDs of every existing event in ascending order.
+// Events are never deleted, so the order is also creation order. It returns
+// an empty (non-nil) slice when no events exist. Read-only: realm state is
+// never modified.
+func AllEventIDs() []uint64 {
+	return eventsMapOrderedIDs()
+}
+
+// EventView returns the display-safe snapshot of one event (EventViewData):
+// identity, descriptive fields, the locked financial and schedule parameters,
+// lifecycle state and the current reservation/attendee counts — everything a
+// frontend needs to render an event page and its reservation availability.
+// It exposes no check-in secret, no transfer-offer state, no holder or
+// attendee addresses and no mutable reference into realm state.
+//
+// Unknown event IDs return the zero value (ID == 0), mirroring the
+// zero-value convention of the other read views (EventStatus, EventOutcome,
+// GetEventQR); event IDs start at 1, so the zero ID is unambiguous.
+func EventView(eventID uint64) EventViewData {
+	ev, ok := events[eventID]
+	if !ok {
+		return EventViewData{}
+	}
+	return EventViewData{
+		ID:                ev.ID,
+		Name:              ev.Name,
+		Description:       ev.Description,
+		EventTime:         ev.EventTime,
+		Location:          ev.Location,
+		OnlineDetails:     ev.OnlineDetails,
+		DepositAmount:     ev.DepositAmount,
+		Capacity:          ev.Capacity,
+		ReservationCutoff: ev.ReservationCutoff,
+		CheckInOpen:       ev.CheckInOpen,
+		EndTime:           ev.EndTime,
+		Policy:            ev.Policy,
+		Beneficiary:       ev.Beneficiary,
+		BondAmount:        ev.BondAmount,
+		Status:            ev.Status,
+		Outcome:           ev.Outcome,
+		Locked:            ev.Locked,
+		ReservedCount:     len(ev.Reservations),
+		AttendeesCount:    len(ev.Attendees),
+		Organizer:         ev.Organizer,
+	}
+}
 
 // EventExists reports whether the event ID is known.
 func EventExists(eventID uint64) bool {

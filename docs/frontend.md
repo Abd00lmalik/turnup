@@ -7,7 +7,8 @@ reviewers. The operational guide lives in `web/README.md`.
 
 - Phase 3 delivered the complete smart-contract layer: one realm
   (`gno.land/r/turnup`, sources in `r/turnup/`) with 12 mutating entry
-  points and 15 read-only views, all guarded and tested.
+  points and 15 read-only views, all guarded and tested. Phase 4.5 added
+  the two read-only discovery views below (17 views total).
 - Phase 4 delivers the web application as a Vite + React 19 + TypeScript
   SPA with two data modes: **demo** (default, clearly labeled simulated
   data) and **live** (realm via Onyx RPC + Adena wallet).
@@ -87,17 +88,44 @@ Every UI action maps 1:1 to a realm entry point (`web/src/lib/gno/tx.ts`):
 | Settle | `Settle(eventID)` | permissionless |
 | (edit details) | `UpdateEventDetails(...)` | reserved for a future organizer edit screen |
 
-### Known API gap — approval requested
+### Read-only discovery views (delivered in Phase 4.5)
 
-The realm's views return lifecycle/financial state but **no view returns
-an event's display fields** (description, times, location, policy,
-capacity, bond). Interim solution: live reads use documented `vm/qeval`
-state expressions (`events[N].Field` — see `web/src/lib/gno/views.ts`),
-version-pinned to the realm layout. Requested approval: add a public
-read-only `EventView(eventID)` (or extend `EventSummary`) returning the
-display fields, plus an `AllEventIDs()` view to replace the `Render("")`
-table parse. Both are display-only additions with no effect on the
-payment path.
+The two views this frontend requested are now part of the realm
+(`r/turnup/views.gno`, with the `EventViewData` struct in
+`r/turnup/types.gno`):
+
+- `AllEventIDs() []uint64` — every existing event ID in ascending
+  (creation) order; an empty slice when no events exist. Deterministic,
+  read-only, no state exposure beyond IDs.
+- `EventView(eventID) EventViewData` — the display snapshot of one event:
+  ID, name, description, event time, location, online details, deposit
+  (ugnot as stored), capacity, reservation cutoff, check-in open, end
+  time, policy, beneficiary, bond (ugnot), status, outcome, locked flag,
+  reservation count, attendee count and organizer address. Unknown IDs
+  return the zero value (`ID == 0`). The struct carries no check-in
+  secret, no transfer-offer state, no holder/attendee lists and no
+  reference into realm state.
+
+**Proposed frontend switch (documented, not applied — Phase 4.5 changed
+the contract only):** `web/src/lib/gno/views.ts` can drop its
+state-expression fallbacks with the smallest possible diff:
+
+- `fetchEventIds`: replace the `Render("")` table parse with
+  `evalArray("AllEventIDs()")` — the existing helper already decodes the
+  returned primitive slice (`V.Base.List`).
+- `fetchEventLive`: evaluate `EventView(<id>)` with a small `evalStruct`
+  helper (~10 lines) that decodes `results[0].V.Fields` positionally
+  (`vm/qeval_json` encodes struct fields without names) using the
+  existing `decodeTypedValue`. The struct's field order deliberately
+  matches the current `eventExpr`/`parseEvent` positional contract, so
+  the existing `parseEvent` can be reused unchanged; map `ID == 0` to
+  not-found (one-line check).
+- `decodeTypedValue` (`@gnolang/gno-js-client` v4) already supports every
+  `EventViewData` field type, including `address` values.
+
+There is no event category field in the contract (and none in the
+frontend display model), so none is exposed; this is a documented
+contract limitation, not a view gap.
 
 ## Demo mode
 
@@ -123,7 +151,8 @@ against the realm's rules (43 unit tests total).
 - Camera QR scanning requires HTTPS (localhost excepted); manual code
   entry is the always-available fallback.
 - Event discovery in live mode parses `Render("")` (public interface);
-  the approval-requested `AllEventIDs()` view would replace it.
+  switching to the delivered `AllEventIDs()` view is the small,
+  documented change above (deferred to the next frontend phase).
 - Gas is not estimated client-side; fixed per-operation presets
   (3M/5M gas units) are attached to calls.
 - Adena does not document account-change events; the app re-reads the

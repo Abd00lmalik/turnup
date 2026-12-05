@@ -143,6 +143,53 @@ type Event struct {
 	Attendees []address
 }
 
+// EventViewData is the public, display-safe snapshot of one event returned
+// by EventView (see views.gno). It carries exactly the existing Event fields
+// a frontend needs to render an event page, as plain values: it never holds
+// the check-in secret, transfer-offer state, holder/attendee lists or any
+// map, slice or pointer into realm state, and monetary amounts stay in ugnot
+// exactly as stored (1 GNOT = 1000000 ugnot; unit conversion is a frontend
+// display concern, never a contract calculation).
+//
+// The field order is part of the read API: vm/qeval JSON encodes struct
+// fields positionally (without names), and this order matches the frontend's
+// positional read contract (web/src/lib/gno/views.ts) so EventView can
+// replace its documented state-expression fallbacks without remapping.
+type EventViewData struct {
+	// ID identifies the event; the zero value (ID == 0) is returned for
+	// unknown event IDs, since real IDs start at 1.
+	ID uint64
+
+	// Descriptive fields (editable by the organizer until settlement).
+	Name          string
+	Description   string
+	EventTime     int64 // unix seconds; display/informational start time
+	Location      string
+	OnlineDetails string
+
+	// Financial and schedule fields (locked after the first reservation).
+	DepositAmount     int64   // ugnot each guest must deposit
+	Capacity          int     // maximum number of reservation holders
+	ReservationCutoff int64   // unix seconds; last moment to reserve or accept transfers
+	CheckInOpen       int64   // unix seconds; earliest time check-in may be activated
+	EndTime           int64   // unix seconds; also closes check-in and enables settlement
+	Policy            uint8   // one of PolicyAttendees / PolicyOrganizer / PolicyBeneficiary
+	Beneficiary       address // only set for PolicyBeneficiary
+	BondAmount        int64   // optional organizer bond in ugnot; 0 means none
+
+	// Lifecycle (see docs/lifecycle.md).
+	Status  uint8
+	Outcome uint8
+	Locked  bool // true once the first reservation is made
+
+	// Derived counts; no holder or attendee addresses are exposed.
+	ReservedCount  int // reservations in any state (the availability basis, like IsFull)
+	AttendeesCount int // wallets that checked in
+
+	// Organizer is the event creator's gno.land address.
+	Organizer address
+}
+
 // validAddress performs an on-chain format check for gno.land account
 // addresses: "g1" followed by 38 lowercase bech32 characters (40 chars
 // total). Full bech32 checksum validation is not available to realms; this

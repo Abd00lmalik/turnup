@@ -75,12 +75,12 @@ rules (demo); the only client-side math is display conversion
   state expression per event returning all display fields
 - Wallet reservations: public views `ReservationState` + `HeldDeposit`
 - QR payload: public view `GetEventQR`
-- ⚠ **API gap (approval requested)**: the realm exposes no view returning an
-  event's display fields (times, location, policy, …), so live reads use
-  `vm/qeval` state expressions (`events[N].Field`). These are version-pinned
-  to the realm layout. Requested for a future phase: a public
-  `EventView(eventID)` view, after which the state-expression fallbacks can
-  be deleted.
+- **Views delivered in Phase 4.5** (`AllEventIDs()`, `EventView(eventID)`):
+  the realm now exposes exactly the discovery and detail reads this app
+  needs; the small switch from the current state-expression fallbacks is
+  documented in `docs/frontend.md` ("Read-only discovery views") and is
+  intentionally deferred to the next frontend change — no frontend file
+  was modified in Phase 4.5 (contract-only phase).
 
 ### Live write path
 

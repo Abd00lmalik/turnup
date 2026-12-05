@@ -18,9 +18,12 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere — Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4 (frontend) — **complete** (stages 4A–4F).
-  Phase 3 (smart contract layer) remains frozen: no realm logic, tests
-  or financial rules were touched in Phase 4.
+- **Current phase:** Phase 4.5 (read-only discovery views) — **complete**.
+  Phase 4 (frontend, stages 4A–4F) and Phase 3 (smart contract layer)
+  remain frozen: Phase 4.5 added exactly two read-only views
+  (`AllEventIDs()`, `EventView(eventID)`) plus their tests and
+  documentation. No mutating entry point, financial rule, lifecycle state
+  or existing test was touched.
 
 ## Current status
 
@@ -33,21 +36,35 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   policies with explicit rounding, optional organizer bonds, zero-attendance
   protection, organizer-failure handling, cancellation and permissionless
   settlement.
+- Read-only discovery views (Phase 4.5): `AllEventIDs() []uint64` — every
+  existing event ID in ascending creation order, empty non-nil slice when
+  none — and `EventView(eventID) EventViewData` — the display-safe
+  snapshot (identity, descriptive fields, locked financial/schedule
+  parameters, lifecycle state, reservation/attendee counts, organizer).
+  Unknown IDs return the zero value (`ID == 0`); no check-in secret,
+  transfer-offer state, holder lists or internal references are ever
+  exposed; amounts stay in ugnot exactly as stored. The struct's field
+  order matches the frontend's positional read contract (see
+  docs/frontend.md).
 - Native payment mechanics: deposits arrive through the MsgCall send
   envelope; refunds/distributions go through a single
   `BankerTypeRealmSend` choke point. Verified against the official wugnot
-  example pattern and exercised by 44 unit tests + 2 golden filetests.
+  example pattern and exercised by the full realm test suite
+  (51 unit tests + 3 golden filetests).
 - Repository scaffolding, documentation set, git hooks workflow.
 
 **In progress:** nothing. Phase 4 (frontend) is complete across all
 stages: 4A survey + integration verification, 4B design system, 4C
 landing page, 4D app experience, 4E blockchain integration, 4F
-validation + documentation. Five commits on `main` (see Git status);
-all checks green: tsc clean, vite production build, 43/43 vitest unit
-tests, 21/21 WCAG AA contrast pairs, realm tests re-verified untouched
-(44 unit + 2 filetests), visual QA on mobile + desktop viewports, demo
-lifecycle exercised end-to-end (create → reserve → activate → check in
-→ refunded).
+validation + documentation. Five commits on `main`, pushed and verified
+on the remote (see "Git status"); all checks green: tsc clean, vite
+production build, 43/43 vitest unit tests, 21/21 WCAG AA contrast pairs,
+realm tests re-verified untouched, visual QA on mobile + desktop
+viewports, demo lifecycle exercised end-to-end (create → reserve →
+activate → check in → refunded). Phase 4.5 is also complete: 51 realm
+unit tests + 3 filetests green (`gno test ./r/...`), `gno lint` clean,
+docs updated; the frontend switch to the new views is documented in
+docs/frontend.md and intentionally deferred (contract-only phase).
 
 **Unimplemented (on purpose):** realm deployment to any network (needs a
 security review first), organizer detail-edit screen
@@ -55,11 +72,15 @@ security review first), organizer detail-edit screen
 reserved for a future phase), chunked settlement for very large events
 (documented option only).
 
-**Git note (2026-12-05):** the sandbox git credential store
-(`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle, so
-post-commit pushes currently fail with `.git/PUSH_FAILED` markers. Local
-commits are intact; remote push is pending re-provision of a (rotated)
-fine-grained PAT.
+**Git note (2026-12-05, resolved):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle
+and is now re-provisioned with a rotated fine-grained PAT, stored under
+the same rules as before (mode 0600, outside every git repository,
+gitignored at the project root, referenced only through the repo-local
+`credential.helper`; the token value appears nowhere in this repository,
+in terminal logs, or in this document). The five Phase 4 commits were
+pushed and verified on the remote (`9c13cf2..e82fdfe` fast-forward);
+post-commit pushes are working again.
 
 **Delivery (resolved 2026-12-05):** the public repository
 `Abd00lmalik/turnup` exists and the full Phase 3 history has been pushed to
@@ -135,6 +156,26 @@ extraction), confirmation gate + mode-branching in data/mutation hooks,
 QR + incoming-offer hooks, 43 unit tests (store guards vs realm rules,
 QR parse, format, Render/event parse) | Phase 4E: real chain + wallet
 integration behind the same UI; demo default until deployment |
+| 2026-12-05 | `r/turnup/types.gno` | `EventViewData`: exported
+display-safe view struct (plain values; ugnot as stored; field order =
+the frontend's positional read contract) | Phase 4.5: typed return
+for `EventView` |
+| 2026-12-05 | `r/turnup/views.gno` | `AllEventIDs()` (ascending
+creation order, empty slice when none) + `EventView(eventID)` (zero
+value for unknown IDs); header comment now covers fresh value structs |
+Phase 4.5: the read-only discovery views requested in docs/frontend.md |
+| 2026-12-05 | `r/turnup/views_test.gno` | 7 unit tests: ordering,
+stability across reserve/cancel/settle, all display fields, lifecycle
+counts, unknown ID, secret non-exposure, read-only-ness | Phase 4.5
+test matrix |
+| 2026-12-05 | `r/turnup/filetests/views_filetest.gno` | golden
+filetest on fresh state: empty ID list, one then two ascending IDs,
+`EventView` across the full lifecycle | fresh-state cases are
+impossible in unit tests (realm state persists across test functions) |
+| 2026-12-05 | `docs/frontend.md`, `web/README.md`, `docs/testing.md`,
+`README.md` | views delivered + proposed minimal frontend switch (not
+applied); test matrix and counts updated (51 unit + 3 filetests) |
+Phase 4.5 documentation |
 
 ## Architecture
 
@@ -188,10 +229,13 @@ Summarized; the authoritative text with all interpretations is
 
 ## Testing
 
-- **Written:** 44 unit tests (`turnup_test.gno`, `settlement_test.gno`) + 2
-  golden filetests.
+- **Written:** 51 unit tests (`turnup_test.gno`, `settlement_test.gno`,
+  `views_test.gno`) + 3 golden filetests.
 - **Executed:** `gno test ./r/...` with gno v1.8.1 — **all pass**
-  (`ok ./r/turnup`), plus `gno lint` (clean) and `gno fmt`.
+  (`ok ./r/turnup`; 51 unit + 3 filetests, re-run after Phase 4.5), plus
+  `gno lint` (clean) and `gno fmt -w` (note for agents: sandbox file
+  editing tooling expands tabs to spaces — rewritten `.gno` files need
+  `gno fmt -w` to restore gofmt-style tabs before committing).
 - **Failed tests:** none at delivery.
 - **Untested behaviour:** live-network deployment/gas, very large
   settlement loops, hostile mainnet load (see `docs/testing.md` gaps).
@@ -202,14 +246,12 @@ Summarized; the authoritative text with all interpretations is
 
 ## Current blockers
 
-**Push access (2026-12-05):** the sandbox git credential store
-(`/home/z/my-project/.git-credentials`, fine-grained PAT) was lost to a
-sandbox recycle, so the five Phase 4 commits exist locally on `main`
-but are **not yet pushed** (post-commit pushes fail with
-`.git/PUSH_FAILED` markers). Recovery: re-provision a **rotated** PAT
-into the credential store (outside every repo, mode 0600, repo-local
-credential.helper as documented in docs/automation.md), then
-`git push origin main` — it is a clean fast-forward.
+**Push access: resolved (2026-12-05).** The rotated fine-grained PAT was
+re-provisioned into the sandbox credential store (per docs/automation.md
+storage rules — no secret material exists in this repository) and the
+five Phase 4 commits were pushed and verified on the remote
+(`9c13cf2..e82fdfe`). No blocker currently stands; the Phase 4.5 commit
+rides the same working setup.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -230,42 +272,46 @@ shared QR cannot prove physical presence.
 
 ## Next actions (for the next agent)
 
-1. **Restore push access first:** the five Phase 4 commits below are local
-   only. Re-provision a rotated PAT into the sandbox credential store
-   (per "Current blockers"), then `git push origin main` (clean
-   fast-forward, no force needed).
-2. Read `README.md`, this file, `web/README.md` and `docs/frontend.md`,
+1. Read `README.md`, this file, `web/README.md` and `docs/frontend.md`,
    then run the baselines: `scripts/gno.sh test ./r/...` (realm),
    `cd web && npm run build && npm run test` (frontend) — both green.
+2. Frontend switch to the delivered views (approved; documented in
+   docs/frontend.md, "Read-only discovery views"): replace the
+   `Render("")` table parse with `evalArray("AllEventIDs()")`, add the
+   small `evalStruct` helper for `EventView(<id>)` (positional decode via
+   `decodeTypedValue`), treat `ID == 0` as not-found, then delete the
+   qeval state-expression fallbacks in `web/src/lib/gno/views.ts`.
+   Re-run the frontend suite (`web/src/lib/gno/views.test.ts` pins the
+   current parsers, so update it in the same change).
 3. Await product confirmation on the four interpretation items above;
    adjust `docs/financial-rules.md` + code if any is rejected (each is
    isolated and small).
-4. Await approval on the frontend API requests (see docs/frontend.md):
-   a read-only `EventView(eventID)` (or extended `EventSummary`) and
-   `AllEventIDs()`; if approved, add them to the realm and delete the
-   qeval state-expression fallbacks in `web/src/lib/gno/views.ts`.
-5. Before any deployment: professional security review, then deploy to
+4. Before any deployment: professional security review, then deploy to
    Onyx per `README.md` ("Deployment prerequisites"), record the realm
    path here, and set `web/.env` `VITE_REALM_PATH` to activate live mode.
-6. Keep `handoff.md` updated with every change; the pre-commit hook
+5. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
 ## Git status
 
-- **Latest commits** (Phase 4 series, newest last — all local, not yet
-  pushed):
-  - `9c13cf2` — chore: normalize file modes (last pushed commit)
+- **Latest commits** (newest last — all pushed unless noted):
+  - `9c13cf2` — chore: normalize file modes (Phase 3 tip)
   - `5c3e93b` — feat(web): scaffold app with design system (Phase 4B)
   - `be6dac5` — feat(web): landing page (Phase 4C)
   - `33214a4` — feat(web): app experience (Phase 4D)
   - `d02e08b` — feat(web): blockchain integration (Phase 4E)
-  - (final Phase 4F commit: docs + validation — see `git log`)
+  - `e82fdfe` — docs: frontend documentation and Phase 4 completion
+    (Stage 4F; Phase 4 tip — pushed and verified on the remote
+    2026-12-05, see below)
+  - Phase 4.5 commit (this change: read-only views + tests + docs) —
+    pushed by its post-commit hook; hash recorded in the next handoff
+    revision.
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
-  `origin/main` currently points at the Phase 3 history (`9c13cf2`);
-  the Phase 4 series above is ahead of it, pending the credential
-  recovery described in "Current blockers".
-- **Uncommitted changes:** none at delivery time.
-- **Push status:** Phase 3 history is on the remote. Phase 4 commits are
-  local pending PAT re-provisioning (fast-forward when pushed). Run
+  `origin/main` = `e82fdfe` after the `9c13cf2..e82fdfe` fast-forward
+  push (full Phase 3 + Phase 4 history verified on the remote).
+- **Uncommitted changes:** none at delivery time (the Phase 4.5 change
+  ships as the commit described above).
+- **Push status:** pushes are working again (rotated PAT in the sandbox
+  credential store, never embedded in the remote URL). Run
   `scripts/check-uncommitted.sh` to verify drift at any time.

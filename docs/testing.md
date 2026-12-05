@@ -3,7 +3,7 @@
 ## Running the tests
 
 ```sh
-./scripts/gno.sh test ./r/...    # 44 unit tests + 2 golden filetests
+./scripts/gno.sh test ./r/...    # 51 unit tests + 3 golden filetests
 ./scripts/gno.sh test . -v      # verbose, from r/turnup
 ./scripts/gno.sh lint ./r/...
 ./scripts/gno.sh fmt ./r/...
@@ -46,8 +46,12 @@ These were established empirically during Phase 3 and shape the test suite:
    guards-before-mutations discipline: a rejected call must have touched
    nothing.
 7. **Filetests** (`*_filetest.gno` in `filetests/`) run each file against a
-   fresh realm state and compare golden output. Two are included to prove
-   the full payment loops with printed balances.
+   fresh realm state and compare golden output. Three are included: two
+   prove the full payment loops with printed balances, one proves the
+   read-only views (including the empty `AllEventIDs` case, which is only
+   observable on fresh state — realm state persists across unit test
+   functions, so the unit view tests assert against a captured baseline
+   instead: strictly ascending, prefix unchanged, new IDs appended).
 
 ## Test matrix (specification requirement → tests)
 
@@ -120,11 +124,36 @@ These were established empirically during Phase 3 and shape the test suite:
   throughout; unclaimed payouts cannot exist by construction (all payouts
   are pushed in the settlement transaction)
 
+### Read-only views (Phase 4.5)
+- AllEventIDs — no events (fresh state, empty non-nil slice) →
+  `views_filetest.gno`
+- AllEventIDs — one event, then multiple events → `views_filetest.gno`,
+  `TestAllEventIDsListsNewEventsAscending`
+- AllEventIDs — deterministic ascending ordering (strictly ascending,
+  prefix stable, new IDs appended in creation order) →
+  `TestAllEventIDsListsNewEventsAscending`
+- AllEventIDs — IDs remain listed across reservations, cancellations and
+  settlements → `TestAllEventIDsStableAcrossOperations`, `views_filetest.gno`
+- EventView — valid ID, every display field → `TestEventViewDisplayFields`
+- EventView — unknown ID returns the zero value (ID == 0) →
+  `TestEventViewUnknownEventID`, `views_filetest.gno`
+- EventView — status, outcome and reservation/attendee counts across the
+  lifecycle (open → reserved → check-in active → settled) →
+  `TestEventViewLifecycleCounts`, `views_filetest.gno`
+- EventView — no check-in secret in any string field →
+  `TestEventViewExposesNoCheckInSecret`
+- Both views — repeated calls return identical data and move no funds
+  (read-only) → `TestEventViewsDoNotChangeState`
+
 ### Golden filetests
 - `deposit_checkin_refund_filetest.gno` — bond, deposit, activation,
   check-in refund with printed balances at every step
 - `noshow_settlement_filetest.gno` — no-show forfeiture to the organizer,
   bond return, liabilities back to zero
+- `views_filetest.gno` — the read-only views on fresh state: empty
+  `AllEventIDs`, single then multiple ascending IDs, `EventView` across the
+  full lifecycle, called exactly as the frontend calls them through
+  `vm/qeval`
 
 ## Not covered by automated tests (honest gaps)
 
