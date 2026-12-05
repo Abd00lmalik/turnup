@@ -11,9 +11,11 @@ deposits, which are distributed according to the organizer's chosen policy.
 Organizers can optionally post a bond that compensates reservation holders if
 they cancel the event or fail to open check-in.
 
-This repository contains **Phase 3: the complete smart contract layer** — one
-Gno realm, its Gno-native test suite and its documentation. No frontend code
-exists yet by design.
+This repository contains the **complete TurnUp product: the smart
+contract layer (Phase 3) and the web frontend (Phase 4)** — one Gno realm
+with its test suite and documentation, plus the mobile-first web
+application that talks to it (or runs a clearly-labeled demo mode until
+the realm is deployed).
 
 - **Blockchain**: Gno.land
 - **Language / contracts**: Gno (realms) — no Solidity, no EVM, no external
@@ -35,7 +37,9 @@ Phase 3 (smart contract layer) is complete:
 - [x] Zero-attendance protection (distinct from organizer failure)
 - [x] Cancellation and permissionless settlement with full fund accounting
 - [x] 44 Gno-native unit tests + 2 golden filetests, all passing
-- [ ] Frontend (Phase 4 — not started, intentionally)
+- [x] Frontend (Phase 4): landing page, full app experience, wallet +
+      realm integration (live mode activates once the realm is deployed)
+- [ ] Realm deployment to Onyx (requires security review first)
 
 ## Repository layout
 
@@ -56,6 +60,15 @@ Phase 3 (smart contract layer) is complete:
 │   ├── gno.sh                toolchain wrapper (sets GNOROOT)
 │   └── check-uncommitted.sh  reports uncommitted drift + handoff reminders
 ├── .githooks/                committed git hooks (pre-commit, post-commit)
+├── web/                       the frontend (Phase 4) — see web/README.md
+│   ├── src/
+│   │   ├── lib/gno/          realm reads/writes (qeval + /vm.m_call)
+│   │   ├── lib/wallet/       wallet provider + Adena adapter
+│   │   ├── lib/demo/         ⚠ labeled demo dataset + rule-mirroring store
+│   │   ├── components/       design system + domain components
+│   │   ├── features/         landing + app screens
+│   │   └── hooks/            react-query data + mutation hooks
+│   └── scripts/check-contrast.mjs
 └── r/
     └── turnup/               the realm: package turnup @ gno.land/r/turnup
         ├── gnomod.toml
@@ -86,6 +99,23 @@ Requires the `gno` toolchain, v1.8.1 or later. With a local checkout of the
 toolchain can resolve the bundled standard libraries. If you installed the
 toolchain with the [official installer](https://docs.gno.land/builders/installation),
 `GNOROOT` is already configured and you can call `gno` directly.
+
+The frontend lives in `web/` and runs a clearly-labeled demo mode until the
+realm is deployed:
+
+```sh
+cd web
+npm install
+npm run dev        # http://localhost:5173 — demo mode by default
+npm run test       # 43 unit tests
+npm run build      # production build
+```
+
+Once the realm is deployed, set `VITE_REALM_PATH` (see `web/.env.example`)
+to activate live mode: events, deposits and check-ins then go through
+the [Adena wallet](https://adena.app) against the Onyx testnet.
+See [web/README.md](web/README.md) and
+[docs/frontend.md](docs/frontend.md) for details.
 
 ## Contract API (gno.land/r/turnup)
 
@@ -170,6 +200,7 @@ storage deposit proportional to code and state size.
 - [Security model and known limitations](docs/security.md)
 - [Testing guide and matrix](docs/testing.md)
 - [Git automation and synchronization](docs/automation.md)
+- [Frontend architecture](docs/frontend.md) — also `web/README.md`
 - [Agent handoff document](handoff.md)
 
 ## License

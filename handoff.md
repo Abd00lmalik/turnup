@@ -18,10 +18,9 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere — Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4 (frontend) — **in progress**. Stage 4B
-  (web scaffold, design system, logo) complete; landing page next.
-  Phase 3 (smart contract layer) — **complete**. Contract code is frozen
-  for this phase: Phase 4 must not change realm logic or financial rules.
+- **Current phase:** Phase 4 (frontend) — **complete** (stages 4A–4F).
+  Phase 3 (smart contract layer) remains frozen: no realm logic, tests
+  or financial rules were touched in Phase 4.
 
 ## Current status
 
@@ -40,15 +39,21 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by 44 unit tests + 2 golden filetests.
 - Repository scaffolding, documentation set, git hooks workflow.
 
-**In progress:** Phase 4 (frontend) — Stages 4B, 4C, 4D and 4E complete.
-The live blockchain layer is now wired end-to-end: reads through
-`@gnolang/gno-js-client` v4 (verified against Onyx during 4A), writes
-through the Adena browser-extension wallet with full error-code mapping
-and an on-chain confirmation gate (nothing shows as success before
-inclusion in a block). Live mode activates only when VITE_REALM_PATH is
-configured (undeployed until Phase 5); demo mode remains clearly
-labeled. 43 unit tests pin the demo store against the realm's guard
-rules and the QR/format/parsing layers.
+**In progress:** nothing. Phase 4 (frontend) is complete across all
+stages: 4A survey + integration verification, 4B design system, 4C
+landing page, 4D app experience, 4E blockchain integration, 4F
+validation + documentation. Five commits on `main` (see Git status);
+all checks green: tsc clean, vite production build, 43/43 vitest unit
+tests, 21/21 WCAG AA contrast pairs, realm tests re-verified untouched
+(44 unit + 2 filetests), visual QA on mobile + desktop viewports, demo
+lifecycle exercised end-to-end (create → reserve → activate → check in
+→ refunded).
+
+**Unimplemented (on purpose):** realm deployment to any network (needs a
+security review first), organizer detail-edit screen
+(`UpdateEventDetails` is wired into the tx layer but has no UI yet —
+reserved for a future phase), chunked settlement for very large events
+(documented option only).
 
 **Git note (2026-12-05):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle, so
@@ -197,8 +202,14 @@ Summarized; the authoritative text with all interpretations is
 
 ## Current blockers
 
-None — delivery complete. The repository is public at
-https://github.com/Abd00lmalik/turnup and `origin/main` matches local `main`.
+**Push access (2026-12-05):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`, fine-grained PAT) was lost to a
+sandbox recycle, so the five Phase 4 commits exist locally on `main`
+but are **not yet pushed** (post-commit pushes fail with
+`.git/PUSH_FAILED` markers). Recovery: re-provision a **rotated** PAT
+into the credential store (outside every repo, mode 0600, repo-local
+credential.helper as documented in docs/automation.md), then
+`git push origin main` — it is a clean fast-forward.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -219,46 +230,42 @@ shared QR cannot prove physical presence.
 
 ## Next actions (for the next agent)
 
-1. Read `README.md`, this file, `docs/`, then the realm sources in
-   `r/turnup/`. Run `scripts/check-uncommitted.sh` and
-   `scripts/gno.sh test ./r/...` to confirm the baseline (should be green).
-2. Await product confirmation on the four interpretation items above;
+1. **Restore push access first:** the five Phase 4 commits below are local
+   only. Re-provision a rotated PAT into the sandbox credential store
+   (per "Current blockers"), then `git push origin main` (clean
+   fast-forward, no force needed).
+2. Read `README.md`, this file, `web/README.md` and `docs/frontend.md`,
+   then run the baselines: `scripts/gno.sh test ./r/...` (realm),
+   `cd web && npm run build && npm run test` (frontend) — both green.
+3. Await product confirmation on the four interpretation items above;
    adjust `docs/financial-rules.md` + code if any is rejected (each is
    isolated and small).
-3. Phase 4 (frontend) may begin: the contract API is in `README.md`; the
-   QR payload format is `turnup://checkin/<eventID>/<secret>` from
-   `GetEventQR`. Do not change product mechanics without approval.
-4. Before any deployment: professional security review, then deploy to
-   Onyx per `README.md` ("Deployment prerequisites") and record the real
-   realm path here.
-5. Git authentication (sandbox only): the repo-local `credential.helper`
-points at `/home/z/my-project/.git-credentials` (fine-grained PAT, mode
-0600, outside every repo, gitignored at project root). If the credential
-store is missing, reconfigure it — never store token material inside this
-repository.
+4. Await approval on the frontend API requests (see docs/frontend.md):
+   a read-only `EventView(eventID)` (or extended `EventSummary`) and
+   `AllEventIDs()`; if approved, add them to the realm and delete the
+   qeval state-expression fallbacks in `web/src/lib/gno/views.ts`.
+5. Before any deployment: professional security review, then deploy to
+   Onyx per `README.md` ("Deployment prerequisites"), record the realm
+   path here, and set `web/.env` `VITE_REALM_PATH` to activate live mode.
 6. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
 ## Git status
 
-- **Latest commits** (initial Phase 3 series, newest last):
-  - `ae02079fbe357d07be7c4838c6c806bbfa189a0e` — chore: initialize TurnUp
-    repository structure
-  - `6f975f263804938c390b8ec6ad1cdafabd34a0d5` — feat(r/turnup): implement
-    event reservation realm
-  - `490d2a53dc6a4b56f4bc06b87044cc6312306870` — test(r/turnup): add
-    creation and reservation unit tests
-  - `a53a7457eb2b5886a309de728ae6a3bc849c2932` — test(r/turnup): add
-    settlement, distribution, bond and transfer tests
-  - `bbd4ceac260c6a1f8776cab111caaa0ac46c98fe` — docs(handoff): record
-    pushed commit hashes and sandbox git auth setup
-  - (subsequent commits: see the live list at
-    https://github.com/Abd00lmalik/turnup/commits/main)
+- **Latest commits** (Phase 4 series, newest last — all local, not yet
+  pushed):
+  - `9c13cf2` — chore: normalize file modes (last pushed commit)
+  - `5c3e93b` — feat(web): scaffold app with design system (Phase 4B)
+  - `be6dac5` — feat(web): landing page (Phase 4C)
+  - `33214a4` — feat(web): app experience (Phase 4D)
+  - `d02e08b` — feat(web): blockchain integration (Phase 4E)
+  - (final Phase 4F commit: docs + validation — see `git log`)
 - **Branch:** `main` (tracks `origin/main`)
-- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public,
-  created 2026-12-05 via the account holder's fine-grained PAT.
+- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
+  `origin/main` currently points at the Phase 3 history (`9c13cf2`);
+  the Phase 4 series above is ahead of it, pending the credential
+  recovery described in "Current blockers".
 - **Uncommitted changes:** none at delivery time.
-- **Push status:** Phase 3 history pushed to `origin/main` on 2026-12-05;
-`origin/main` matches local `main` (`git push -u origin main` after
-auth probe 200). Run `scripts/check-uncommitted.sh` to verify drift at
-any time.
+- **Push status:** Phase 3 history is on the remote. Phase 4 commits are
+  local pending PAT re-provisioning (fast-forward when pushed). Run
+  `scripts/check-uncommitted.sh` to verify drift at any time.
