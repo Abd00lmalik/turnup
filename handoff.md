@@ -40,13 +40,19 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by 44 unit tests + 2 golden filetests.
 - Repository scaffolding, documentation set, git hooks workflow.
 
-**In progress:** Phase 4 (frontend) — Stages 4B and 4C complete. `web/`
-now also carries the full landing page: sticky header, hero ("Make every
-spot count" / "Reserve your spot. Show up. Get your deposit back.") with a
-lightweight canvas pin animation (reduced-motion aware), three-step flow,
-six-feature grid, clearly-labeled demo event preview, organizer section,
-footer (real links only — no fabricated socials/partners), scroll-reveal
-animations, plus the shared `EventCard` and display models.
+**In progress:** Phase 4 (frontend) — Stages 4B, 4C and 4D complete. The
+`web/` SPA now carries the full application experience: app shell with
+mobile bottom tab bar (Home/Explore/My Spots/Dashboard/Profile) and desktop
+top nav, role-adaptive (guest + organizer in one wallet), Home with next
+spot and locked-total, Explore with search/filters, My Spots with
+active/past history, dual-role Dashboard (guest deposit states +
+organizer stats), event detail with reserve/transfer flows,
+organizer Manage page (activate check-in, QR display with realm-format
+payload, rotate secret, cancel, settle), three-step Create wizard with
+contract-mirroring validation, Profile (wallet/mode/network), Scan page
+(camera QR decoding via jsQR + manual fallback), an in-memory demo store
+that mirrors realm guards and the status machine (session-persisted,
+clearly labeled), and lazy-loaded route code splitting.
 
 **Git note (2026-12-05):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle, so
@@ -108,6 +114,14 @@ animation (reduced-motion aware), HowItWorks, Features, EventPreview
 shared `EventCard`, display models (`lib/types.ts`), demo dataset
 (`lib/demo/events.ts`, clearly marked) | Phase 4C: public landing
 experience |
+| 2026-12-05 | `web/` (Phase 4D) | app experience: AppShell (bottom tab
+bar + top nav, role adaptive), HomePage, ExplorePage, MySpotsPage,
+DashboardPage (guest + organizer tabs, StatCard), EventDetailPage
+(reserve/transfer modals), ManageEventPage (activate/QR/rotate/cancel/
+settle), CreateEventPage (3-step wizard, contract-mirror validation),
+ProfilePage, ScanPage (jsQR camera + manual entry), demo store with
+realm-mirroring guards (lib/demo/store.ts), data hooks + mutation hooks
+(mode-branching, demo wired, live stubbed for 4E), session persistence | Phase 4D: complete app experience on demo data |
 
 ## Architecture
 

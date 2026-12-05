@@ -12,6 +12,7 @@
 
 import type { EventInfo } from "@/lib/types";
 import { EventOutcome, EventStatus, Policy } from "@/lib/gno/constants";
+import { DEMO_WALLET } from "@/lib/demo/user";
 
 const HOUR = 3_600;
 const DAY = 86_400;
@@ -48,7 +49,7 @@ export const DEMO_EVENTS: EventInfo[] = [
     name: "Morning Yoga by the River",
     description:
       "90 minutes of slow flow. Mats provided. Space is limited to keep it calm.",
-    organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+    organizer: DEMO_WALLET.address,
     eventTime: now + DAY + 7 * HOUR,
     location: "Cais das Colunas, Porto",
     onlineDetails: "",
@@ -94,7 +95,7 @@ export const DEMO_EVENTS: EventInfo[] = [
     name: "Intro to Realm Security — Online",
     description:
       "Live walkthrough of the Gno contract review checklist. Link arrives after check-in opens.",
-    organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+    organizer: DEMO_WALLET.address,
     eventTime: now + 2 * DAY + 16 * HOUR,
     location: "",
     onlineDetails: "Online — meeting link shared with holders",
@@ -157,5 +158,54 @@ export const DEMO_EVENTS: EventInfo[] = [
     status: EventStatus.Open,
     outcome: EventOutcome.None,
     locked: false,
+  },
+  {
+    /* Past event the demo wallet skipped: deposit forfeited
+       (check-in was activated, demo wallet did not attend). */
+    id: 7,
+    name: "Analog Photography Walk",
+    description:
+      "Three hours through the old town. Any camera welcome.",
+    organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+    eventTime: now - 5 * DAY,
+    location: "Alfama, Lisboa",
+    onlineDetails: "",
+    depositUgnot: 8_000_000,
+    capacity: 15,
+    reservedCount: 11,
+    attendeesCount: 9,
+    reservationCutoff: now - 6 * DAY,
+    checkInOpen: now - 5 * DAY - HOUR,
+    endTime: now - 5 * DAY + 4 * HOUR,
+    policy: Policy.Attendees,
+    beneficiary: "",
+    bondUgnot: 0,
+    status: EventStatus.Settled,
+    outcome: EventOutcome.Completed,
+    locked: true,
+  },
+  {
+    /* Cancelled event: the demo wallet was refunded. */
+    id: 8,
+    name: "Rooftop Cinema — Cancelled",
+    description:
+      "Cancelled one day ahead; every deposit was refunded automatically.",
+    organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+    eventTime: now - 2 * DAY,
+    location: "Sky Bar",
+    onlineDetails: "",
+    depositUgnot: 8_000_000,
+    capacity: 30,
+    reservedCount: 18,
+    attendeesCount: 0,
+    reservationCutoff: now - 3 * DAY,
+    checkInOpen: now - 2 * DAY - HOUR,
+    endTime: now - 2 * DAY + 3 * HOUR,
+    policy: Policy.Attendees,
+    beneficiary: "",
+    bondUgnot: 40_000_000,
+    status: EventStatus.Cancelled,
+    outcome: EventOutcome.Cancelled,
+    locked: true,
   },
 ];
