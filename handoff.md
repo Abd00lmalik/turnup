@@ -43,12 +43,15 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
 **Unimplemented (on purpose):** frontend, deployment to any network,
 chunked settlement for very large events (documented option only).
 
-**Delivery blocker (not a code issue):** the GitHub plugin authorization
-used during Phase 3 cannot create repositories (403 "Resource not
-accessible by integration"). The `turnup` repository under Abd00lmalik must
-be created manually on github.com (public, empty — no README/license
-initialization) before the first push; everything else is ready. All local
-commits are prepared and verified.
+**Delivery (resolved 2026-12-05):** the public repository
+`Abd00lmalik/turnup` exists and the full Phase 3 history has been pushed to
+`origin/main` (see "Git status"). The earlier blocker (plugin could not
+create repositories) was worked around with a fine-grained PAT owned by
+the account holder, stored only in the sandbox git credential store
+(`/home/z/my-project/.git-credentials`, mode 0600, outside every git
+repository, gitignored at the project root, referenced through the
+repo-local `credential.helper`; the token value appears nowhere in this
+repository, in terminal logs, or in this document).
 
 ## File change log
 
@@ -76,6 +79,9 @@ implementation sources (commit 2 of the Phase 3 push series). This change
 adds the creation and reservation unit tests (commit 3). This change adds
 the settlement/bond/transfer suite and the golden payment-loop filetests
 (commit 4).
+| 2026-12-05 | `handoff.md` | recorded pushed hashes, auth setup (no
+secret material), removed delivery blocker | repository created + Phase 3
+pushed to origin/main |
 
 ## Architecture
 
@@ -143,11 +149,8 @@ Summarized; the authoritative text with all interpretations is
 
 ## Current blockers
 
-**Repository creation permission (delivery blocker):** the GitHub plugin
-authorization cannot create repositories (403 "Resource not accessible by
-integration"); the user must create `Abd00lmalik/turnup` manually on
-github.com (public, empty) — after that, the prepared commits can be pushed
-and this document updated with the commit hashes.
+None — delivery complete. The repository is public at
+https://github.com/Abd00lmalik/turnup and `origin/main` matches local `main`.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -171,37 +174,41 @@ shared QR cannot prove physical presence.
 1. Read `README.md`, this file, `docs/`, then the realm sources in
    `r/turnup/`. Run `scripts/check-uncommitted.sh` and
    `scripts/gno.sh test ./r/...` to confirm the baseline (should be green).
-2. Resolve the delivery blocker if still present: create the public empty
-   repository `Abd00lmalik/turnup` on github.com, then push the local
-   commits (or re-push via the GitHub API) and record the commit hashes
-   here.
-3. Await product confirmation on the four interpretation items above;
+2. Await product confirmation on the four interpretation items above;
    adjust `docs/financial-rules.md` + code if any is rejected (each is
    isolated and small).
-4. Phase 4 (frontend) may begin: the contract API is in `README.md`; the
+3. Phase 4 (frontend) may begin: the contract API is in `README.md`; the
    QR payload format is `turnup://checkin/<eventID>/<secret>` from
    `GetEventQR`. Do not change product mechanics without approval.
-5. Before any deployment: professional security review, then deploy to
+4. Before any deployment: professional security review, then deploy to
    Onyx per `README.md` ("Deployment prerequisites") and record the real
    realm path here.
+5. Git authentication (sandbox only): the repo-local `credential.helper`
+points at `/home/z/my-project/.git-credentials` (fine-grained PAT, mode
+0600, outside every repo, gitignored at project root). If the credential
+store is missing, reconfigure it — never store token material inside this
+repository.
 6. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
 ## Git status
 
 - **Latest commits** (initial Phase 3 series, newest last):
-  - `chore: initialize TurnUp repository structure`
-  - `feat(r/turnup): implement event reservation realm`
-  - `test(r/turnup): add creation and reservation unit tests`
-  - `test(r/turnup): add settlement, distribution, bond and transfer tests`
-  - Hashes: to be recorded at push time — the GitHub plugin could not
-    create the repository during Phase 3 (see Current blockers); once
-    `Abd00lmalik/turnup` exists, push and list
-    https://github.com/Abd00lmalik/turnup/commits/main.
-- **Branch:** `main`
-- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup (to be
-  configured after the repository exists)
+  - `ae02079fbe357d07be7c4838c6c806bbfa189a0e` — chore: initialize TurnUp
+    repository structure
+  - `6f975f263804938c390b8ec6ad1cdafabd34a0d5` — feat(r/turnup): implement
+    event reservation realm
+  - `490d2a53dc6a4b56f4bc06b87044cc6312306870` — test(r/turnup): add
+    creation and reservation unit tests
+  - `a53a7457eb2b5886a309de728ae6a3bc849c2932` — test(r/turnup): add
+    settlement, distribution, bond and transfer tests
+  - (this handoff update follows as the next commit; see
+    https://github.com/Abd00lmalik/turnup/commits/main for the live list)
+- **Branch:** `main` (tracks `origin/main`)
+- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public,
+  created 2026-12-05 via the account holder's fine-grained PAT.
 - **Uncommitted changes:** none at delivery time.
-- **Push status:** local commits prepared and verified; not yet pushed —
-  blocked on manual repository creation. Run
-  `scripts/check-uncommitted.sh` to verify drift at any time.
+- **Push status:** Phase 3 history pushed to `origin/main` on 2026-12-05;
+`origin/main` matches local `main` (`git push -u origin main` after
+auth probe 200). Run `scripts/check-uncommitted.sh` to verify drift at
+any time.
