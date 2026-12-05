@@ -73,7 +73,9 @@ commits are prepared and verified.
 Commit hashes for the initial pushes are recorded under "Git status" below
 and should be appended here by future changes. This change adds the realm
 implementation sources (commit 2 of the Phase 3 push series). This change
-adds the creation and reservation unit tests (commit 3).
+adds the creation and reservation unit tests (commit 3). This change adds
+the settlement/bond/transfer suite and the golden payment-loop filetests
+(commit 4).
 
 ## Architecture
 
