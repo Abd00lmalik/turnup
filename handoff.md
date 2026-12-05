@@ -18,8 +18,10 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere — Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 3 (smart contract layer) — **complete**. Phase 4
-  (frontend) is intentionally not started.
+- **Current phase:** Phase 4 (frontend) — **in progress**. Stage 4B
+  (web scaffold, design system, logo) complete; landing page next.
+  Phase 3 (smart contract layer) — **complete**. Contract code is frozen
+  for this phase: Phase 4 must not change realm logic or financial rules.
 
 ## Current status
 
@@ -38,10 +40,18 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by 44 unit tests + 2 golden filetests.
 - Repository scaffolding, documentation set, git hooks workflow.
 
-**In progress:** nothing.
+**In progress:** Phase 4 (frontend) — Stage 4B complete. The `web/` Vite +
+React + TypeScript SPA scaffold exists with the full design token system
+(cream/orange palette, Plus Jakarta Sans + Inter self-hosted, tabular
+numerals), the seven-variant SVG logo pack ("the pin that checks in"),
+the foundational component library (Button/Input/Textarea/Modal/Toast/
+Tabs/Badge/StatusBadge/EmptyState/Skeleton/Card/Spinner), a living style
+guide at `/design`, and a scripted WCAG AA contrast verification
+(21/21 pairs pass). Landing page (4C) is the next stage.
 
-**Unimplemented (on purpose):** frontend, deployment to any network,
-chunked settlement for very large events (documented option only).
+**Unimplemented (on purpose):** deployment to any network, chunked
+settlement for very large events (documented option only), frontend
+pages beyond the 4B scaffold.
 
 **Delivery (resolved 2026-12-05):** the public repository
 `Abd00lmalik/turnup` exists and the full Phase 3 history has been pushed to
@@ -81,6 +91,16 @@ to origin/main |
 | 2026-12-05 | tracked file modes | hooks and scripts executable (0755),
 `handoff.md` back to 0644 | sane fresh-clone checkout; hooks run without
 manual chmod |
+| 2026-12-05 | `web/` (Phase 4B) | Vite + React 19 + TS SPA scaffold:
+package/tsconfig/vite configs, `.env.example`, design tokens
+(`src/styles/tokens.css`, Tailwind v4 `@theme`), base styles with
+reduced-motion contract, 7-variant SVG logo pack
+(`src/assets/logo/` + `public/favicon.svg`) + inline `design/Logo.tsx`,
+UI primitives (Button, Input, Textarea, Card, Badge, StatusBadge,
+EmptyState, Skeleton, Modal, Toast, Tabs, Spinner), domain constants
+mirroring `r/turnup/types.gno`, display formatting helpers,
+`/design` style guide, WCAG contrast checker | Phase 4B: brand &
+design system foundation; contract-facing constants kept in one place |
 
 ## Architecture
 

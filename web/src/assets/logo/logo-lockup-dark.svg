@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 64" width="288" height="64">
+  <desc>TurnUp logo, dark-background variant — cream text, orange symbol with cream check.</desc>
+  <g>
+    <path
+      d="M32 3.4 C39.7 3.4 46.1 9.6 46.1 17.4 C46.1 23.3 41.8 30.1 37.1 34.4 C34.2 36.9 32 38.9 32 38.9 C32 38.9 29.8 36.9 26.9 34.4 C22.2 30.1 17.9 23.3 17.9 17.4 C17.9 9.6 24.3 3.4 32 3.4 Z"
+      transform="translate(0, 6)"
+      fill="#EA7137"/>
+    <path
+      d="M24.4 19.8 L30.4 25.8 L39.5 15.5"
+      transform="translate(0, 6)"
+      fill="none"
+      stroke="#FFF7ED"
+      stroke-width="3.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"/>
+  </g>
+  <text
+    x="58" y="45"
+    font-family="Plus Jakarta Sans Variable, Plus Jakarta Sans, Inter, system-ui, sans-serif"
+    font-size="38"
+    font-weight="800"
+    letter-spacing="-1.2">
+    <tspan fill="#FFF7ED">Turn</tspan><tspan fill="#EA7137">Up</tspan>
+  </text>
+</svg>

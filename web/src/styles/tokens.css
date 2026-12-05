@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * TurnUp design system — single source of truth.
+ *
+ * Palette follows the brand rule: Warm Cream 60% (background), White 30%
+ * (surfaces), Burnt Orange 10% (accent). Text-safe darkened accent variants
+ * keep every text/background pair at WCAG AA contrast:
+ *   - accent-strong: buttons (white text on it >= 4.5:1)
+ *   - accent-deep: accent-colored text and links on cream/white (>= 4.5:1)
+ */
+
+@theme {
+  /* ---- palette ---- */
+  --color-cream: #fff7ed;
+  --color-surface: #ffffff;
+
+  --color-accent: #ea7137; /* Burnt Orange — brand accents, large text, UI */
+  --color-accent-strong: #c2551f; /* AA with white text (buttons); accent
+                                    UI elements (rings/icons) on cream/white */
+  --color-accent-deep: #a8430f; /* AA as text on cream/white */
+  --color-accent-soft: #fbeadd; /* soft accent fill for chips/badges */
+
+  --color-ink: #292929; /* Charcoal — primary text */
+  --color-ink-muted: #71665d; /* Muted — secondary text (AA on cream) */
+
+  --color-border: #e9e1d8;
+  --color-border-strong: #d4c7b8;
+
+  --color-success: #25845b;
+  --color-success-strong: #1d6c49; /* AA text on cream */
+  --color-success-soft: #e2f2eb;
+
+  --color-warning: #b7791f;
+  --color-warning-strong: #8f5d13; /* AA text on cream */
+  --color-warning-soft: #fbf0dc;
+
+  --color-error: #c74646; /* AA text on white */
+  --color-error-strong: #b03a3a; /* AA as text on cream and error-soft */
+  --color-error-soft: #fbe5e5;
+
+  /* ---- typography ---- */
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans",
+    system-ui, sans-serif;
+  --font-body: "Inter Variable", "Inter", system-ui, sans-serif;
+
+  /* ---- radii (warm, rounded brand feel) ---- */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 2rem;
+
+  /* ---- elevation (soft, warm-tinted) ---- */
+  --shadow-card: 0 1px 2px rgb(41 41 41 / 0.04),
+    0 8px 24px -12px rgb(41 41 41 / 0.12);
+  --shadow-pop: 0 4px 8px rgb(41 41 41 / 0.06),
+    0 16px 40px -16px rgb(41 41 41 / 0.18);
+
+  /* ---- motion ---- */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ---- z-index scale ---- */
+  --z-nav: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+}
