@@ -301,17 +301,16 @@ shared QR cannot prove physical presence.
   - `33214a4` — feat(web): app experience (Phase 4D)
   - `d02e08b` — feat(web): blockchain integration (Phase 4E)
   - `e82fdfe` — docs: frontend documentation and Phase 4 completion
-    (Stage 4F; Phase 4 tip — pushed and verified on the remote
-    2026-12-05, see below)
-  - Phase 4.5 commit (this change: read-only views + tests + docs) —
-    pushed by its post-commit hook; hash recorded in the next handoff
-    revision.
+    (Stage 4F; Phase 4 tip)
+  - `f0d5c78` — feat(r/turnup): add read-only discovery views
+    AllEventIDs + EventView (Phase 4.5; current tip)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
-  `origin/main` = `e82fdfe` after the `9c13cf2..e82fdfe` fast-forward
-  push (full Phase 3 + Phase 4 history verified on the remote).
-- **Uncommitted changes:** none at delivery time (the Phase 4.5 change
-  ships as the commit described above).
-- **Push status:** pushes are working again (rotated PAT in the sandbox
-  credential store, never embedded in the remote URL). Run
-  `scripts/check-uncommitted.sh` to verify drift at any time.
+  `origin/main` = `f0d5c78`: the full history (Phase 3 + the five Phase 4
+  commits + the Phase 4.5 commit) is pushed and verified on the remote
+  (`9c13cf2..e82fdfe` fast-forward push, then `e82fdfe..f0d5c78` via the
+  post-commit hook; local `main` is in sync with `origin/main`).
+- **Uncommitted changes:** none.
+- **Push status:** working (rotated PAT in the sandbox credential store,
+  never embedded in the remote URL). Run `scripts/check-uncommitted.sh`
+  to verify drift at any time.
