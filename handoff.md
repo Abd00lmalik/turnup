@@ -73,15 +73,14 @@ repository, in terminal logs, or in this document).
 | 2026-12-05 | `.githooks/`, `scripts/` | pre/post-commit hooks, drift checker, toolchain wrapper | required automation |
 | 2026-12-05 | `LICENSE`, `.gitignore` | MIT + hygiene | repo initialization |
 
-Commit hashes for the initial pushes are recorded under "Git status" below
-and should be appended here by future changes. This change adds the realm
-implementation sources (commit 2 of the Phase 3 push series). This change
-adds the creation and reservation unit tests (commit 3). This change adds
-the settlement/bond/transfer suite and the golden payment-loop filetests
-(commit 4).
-| 2026-12-05 | `handoff.md` | recorded pushed hashes, auth setup (no
-secret material), removed delivery blocker | repository created + Phase 3
-pushed to origin/main |
+Commit hashes are recorded under "Git status" below and should be appended
+here by future changes.
+| 2026-12-05 | `handoff.md` | recorded pushed hashes, auth setup (no secret
+material), removed delivery blocker | repository created + Phase 3 pushed
+to origin/main |
+| 2026-12-05 | tracked file modes | hooks and scripts executable (0755),
+`handoff.md` back to 0644 | sane fresh-clone checkout; hooks run without
+manual chmod |
 
 ## Architecture
 
@@ -202,8 +201,10 @@ repository.
     creation and reservation unit tests
   - `a53a7457eb2b5886a309de728ae6a3bc849c2932` — test(r/turnup): add
     settlement, distribution, bond and transfer tests
-  - (this handoff update follows as the next commit; see
-    https://github.com/Abd00lmalik/turnup/commits/main for the live list)
+  - `bbd4ceac260c6a1f8776cab111caaa0ac46c98fe` — docs(handoff): record
+    pushed commit hashes and sandbox git auth setup
+  - (subsequent commits: see the live list at
+    https://github.com/Abd00lmalik/turnup/commits/main)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public,
   created 2026-12-05 via the account holder's fine-grained PAT.
