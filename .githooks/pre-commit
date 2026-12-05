@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# TurnUp pre-commit hook.
+#
+# 1. Every commit that changes implementation files must also update
+#    handoff.md (the continuous agent handoff document).
+# 2. Never commit credentials or private keys.
+#
+# Activate with: git config core.hooksPath .githooks
+
+set -eu
+
+staged=$(git diff --cached --name-only 2>/dev/null || true)
+
+if [ -z "$staged" ]; then
+    exit 0
+fi
+
+# ---------------------------------------------------------------- handoff ---
+# Files that are exempt from the handoff rule.
+handoff_exempt_re='^(handoff\.md|\.githooks/|docs/automation\.md|\.gitignore)$'
+
+impl=$(printf '%s\n' "$staged" | grep -Ev "$handoff_exempt_re" || true)
+handoff_staged=$(printf '%s\n' "$staged" | grep -c '^handoff\.md$' || true)
+
+if [ -n "$impl" ] && [ "$handoff_staged" -eq 0 ]; then
+    echo "ERROR: staged implementation changes require an updated handoff.md:" >&2
+    printf '  %s\n' $impl >&2
+    echo "" >&2
+    echo "Update handoff.md (file change log + current status), stage it, and retry." >&2
+    echo "This keeps agent handoffs continuous; see docs/automation.md." >&2
+    exit 1
+fi
+
+# ---------------------------------------------------------------- secrets ---
+# Scan staged additions for common credential patterns. The hooks' own
+# sources are excluded: they contain the detection patterns themselves.
+if git diff --cached -U0 -- . ':!.githooks' | grep -nE -- \
+    'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN PGP PRIVATE KEY BLOCK-----'; then
+    echo "ERROR: possible secret staged. Remove it and scrub history before committing." >&2
+    exit 1
+fi
+
+exit 0

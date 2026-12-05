@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# TurnUp post-commit hook: push the successful commit to the remote.
+#
+# LIMITATION (documented in docs/automation.md): a post-commit hook cannot
+# prevent an unsuccessful push from leaving a local commit behind. The
+# commit already exists when this hook runs. On failure we report loudly,
+# write .git/PUSH_FAILED as a marker, and exit non-zero; recovery is an
+# explicit step (see docs/automation.md).
+
+set -u
+
+remote=$(git remote get-url origin 2>/dev/null || true)
+if [ -z "$remote" ]; then
+    echo "post-commit: no 'origin' remote configured; commit stays local." >&2
+    exit 1
+fi
+
+if ! git push origin HEAD 2>/tmp/turnup-push.err; then
+    echo "post-commit: PUSH FAILED — the commit remains local." >&2
+    echo "post-commit: see .git/PUSH_FAILED and docs/automation.md." >&2
+    cat /tmp/turnup-push.err >&2
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) push failed" > .git/PUSH_FAILED
+    exit 1
+fi
+
+rm -f .git/PUSH_FAILED
+echo "post-commit: pushed to origin."
+exit 0
