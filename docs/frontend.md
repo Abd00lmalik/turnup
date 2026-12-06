@@ -65,6 +65,14 @@ Reads go through `@gnolang/gno-js-client` v4
 (`GnoJSONRPCProvider`, `evaluateExpressionJSON` + the official
 `decodeTypedValue`), CORS-verified against the Onyx RPC.
 
+**Browser Buffer polyfill (required):** the gno-js-client RPC layer uses
+Node's `Buffer` internally (`toBase64` in `abciQuery`), so every live-mode
+read throws a `ReferenceError: Buffer is not defined` in browsers.
+`src/lib/buffer-polyfill.ts` installs the `buffer` package as a global in
+`main.tsx` before any lazy import of the client. (The vitest suite runs in
+Node where Buffer exists — this gap is invisible to unit tests and was
+caught by browser verification against the deployed realm.)
+
 ### Confirmation gate
 
 Adena reports *submission*, not inclusion. Live mutations call

@@ -262,6 +262,19 @@ approved financial behavior altered | pre-deployment gate for Onyx |
 (gno.land/r/g1yuskx…/turnup, tx esMAwCAP7y4…, height 1669082) +
 post-deploy view verification recorded | Phase 5 milestone; state
 must reflect reality |
+| 2026-12-06 | `web/src/lib/buffer-polyfill.ts`, `web/src/main.tsx`,
+`web/package.json` | browser Buffer polyfill (new `buffer` dependency)
+installed before any gno-js-client import; live reads previously threw
+`ReferenceError: Buffer is not defined` in browsers (invisible in Node
+vitest) | browser live-mode verification against the deployed realm —
+live Explore now renders chain events |
+| 2026-12-06 | `web/src/components/app/AppShell.tsx` | nav icons wrapped
+in an `<svg>` (NavIcon) — bare `<path>/<circle>` fragments rendered as
+invalid DOM children of `<span>` in the mobile bottom tab bar and the
+icons silently disappeared | real mobile UI bug found by browser
+verification; 0 orphan SVG elements after the fix |
+| 2026-12-06 | `docs/frontend.md` | documented the Buffer polyfill
+requirement and the mobile icon fix | live-mode browser prerequisites |
 
 ## Architecture
 
