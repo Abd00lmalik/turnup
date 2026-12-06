@@ -232,6 +232,9 @@ not-found/null mapping | Phase 4.6 test matrix |
 `docs/testing.md`, `handoff.md` | views documented as consumed, live
 read path rewritten, counts updated (53 unit + 3 filetests; 47 vitest) |
 Phase 4.6 documentation |
+| 2026-12-06 | `handoff.md` | record Phase 4.6 push (`deb2fce`,
+fast-forward, fetch-verified) + credential store re-provisioned with
+a rotated PAT | remote sync restored; state must reflect reality |
 
 ## Architecture
 
@@ -313,15 +316,15 @@ Summarized; the authoritative text with all interpretations is
 
 ## Current blockers
 
-**Push access (2026-12-06, changed):** the sandbox git credential store
-(`/home/z/my-project/.git-credentials`) was lost again to a sandbox recycle,
-so local `git push` currently fails (the post-commit hook writes
-`.git/PUSH_FAILED` and the commit stays local — the documented behavior in
-docs/automation.md). Until a new PAT is provisioned into the credential
-store, commits reach the remote through the documented GitHub-API path
-(docs/automation.md, "Synchronization paths" #2): API commits with the same
-descriptive messages and the same trees as the local commits, verified by
-fetching the remote and diffing trees. Not a blocker.
+**Push access (2026-12-06, resolved):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`) was re-provisioned with a rotated
+fine-grained PAT under the same storage rules as before (mode 0600,
+outside every git repository, gitignored at the project root, referenced
+only through the repo-local `credential.helper`; the token value appears
+nowhere in this repository, in terminal logs, or in this document). Local
+`git push` works again: the Phase 4.6 commit was pushed directly
+(`0ddf173..deb2fce` fast-forward) and verified on the remote by fetch.
+No API-path workaround was needed in the end.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -375,17 +378,12 @@ shared QR cannot prove physical presence.
     AllEventIDs + EventView (Phase 4.5)
   - `0ddf173` — docs(handoff): record pushed Phase 4.5 commit hash and
     remote verification (Phase 4.5 tip, pushed)
-  - Phase 4.6 tip (local `f01c37f` after amend): feat(web+realm):
-    frontend live reads through public views — pushed via the GitHub-API
-    path as an equivalent commit; the remote hash is recorded at the next
-    handoff update (same convention as `0ddf173`).
+  - `deb2fce` — feat(web+realm): frontend live reads through public
+    views (Phase 4.6 tip)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
-  Everything through Phase 4.5 (`0ddf173`) is pushed and verified on the
-  remote; the Phase 4.6 commit is pushed through the GitHub-API path with
-  a tree-identical commit (verified by fetch + tree diff; see "Current
-  blockers").
+  Everything through Phase 4.6 (`deb2fce`) is pushed and verified on the
+  remote (`0ddf173..deb2fce` fast-forward, verified by fetch).
 - **Uncommitted changes:** none.
-- **Push status:** git-push blocked (lost PAT, see "Current blockers");
-API pushes working. Run `scripts/check-uncommitted.sh` to verify drift at
-any time.
+- **Push status:** working (re-provisioned PAT). Run
+`scripts/check-uncommitted.sh` to verify drift at any time.
