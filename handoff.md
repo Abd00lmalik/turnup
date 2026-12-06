@@ -18,12 +18,15 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere — Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4.5 (read-only discovery views) — **complete**.
-  Phase 4 (frontend, stages 4A–4F) and Phase 3 (smart contract layer)
-  remain frozen: Phase 4.5 added exactly two read-only views
-  (`AllEventIDs()`, `EventView(eventID)`) plus their tests and
-  documentation. No mutating entry point, financial rule, lifecycle state
-  or existing test was touched.
+- **Current phase:** Phase 4.6 (frontend integration with the read-only
+  views) — **complete**. The realm layer is frozen at Phase 4.5 + one
+  read-only addition (`ReservationView`, Phase 4.6); Phase 4 (frontend)
+  and Phase 3 (smart contract layer) remain frozen. No mutating entry
+  point, financial rule, lifecycle state or existing test was changed:
+  Phase 4.6 added the `ReservationView` read-only view (+ tests) and
+  switched the frontend's live reads to the public views
+  (`AllEventIDs` / `EventView` / `ReservationView`), deleting every
+  package-state expression from the frontend.
 
 ## Current status
 
@@ -52,6 +55,13 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   example pattern and exercised by the full realm test suite
   (51 unit tests + 3 golden filetests).
 - Repository scaffolding, documentation set, git hooks workflow.
+- Read-only wallet view (Phase 4.6): `ReservationView(eventID uint64,
+  wallet address) ReservationViewData` — the display-safe snapshot of
+  one wallet's reservation (state, stored deposit as a historical
+  amount, pending transfer target, timestamps). Unknown events and
+  wallet-less reservations return the zero value (`State == 0`).
+  Field order mirrors the frontend's positional read contract, exactly
+  like `EventViewData`.
 
 **In progress:** nothing. Phase 4 (frontend) is complete across all
 stages: 4A survey + integration verification, 4B design system, 4C
@@ -61,16 +71,33 @@ on the remote (see "Git status"); all checks green: tsc clean, vite
 production build, 43/43 vitest unit tests, 21/21 WCAG AA contrast pairs,
 realm tests re-verified untouched, visual QA on mobile + desktop
 viewports, demo lifecycle exercised end-to-end (create → reserve →
-activate → check in → refunded). Phase 4.5 is also complete: 51 realm
+activate → check in → refunded). Phase 4.5 is complete: 53 realm
 unit tests + 3 filetests green (`gno test ./r/...`), `gno lint` clean,
-docs updated; the frontend switch to the new views is documented in
-docs/frontend.md and intentionally deferred (contract-only phase).
+docs updated. Phase 4.6 is complete: the frontend's live reads go
+through the public views only — `AllEventIDs()` for discovery,
+`EventView(id)` for event detail, `ReservationView(id, wallet)` for the
+wallet's reservation, `CurrentHolders` + one `ReservationView` expression
+for incoming offers, `GetEventQR` for the QR — and the Render-table
+parse and every `events[N]…` state expression were deleted. All checks
+green: 53 realm unit tests + 3 filetests, `gno lint` clean, 47/47 vitest
+tests, tsc + production build clean. The decoders were verified against
+a real node: a local gnoland devnet (gno v1.8.1) ran the realm, and a
+scratch vitest exercised the app's real `fetch*Live` functions against
+it (discovery, detail, unknown-id → not-found, wallet reads, QR,
+incoming offers: 6/6 green). A full local end-to-end rehearsal of the
+product journeys (create ×4 with bonds/policies → exact-deposit
+reservations ×8 → transfer offer/accept/revoke → activation → check-in
+refunds → rotation → cancel + bond split → settle with no-show
+distribution (exact 1666667/1666667/3666666 remainder split) →
+organizer-failure settle → zero-attendance settle) passed 75/75 checks
+on the local chain, including guard rejections and the final
+`TotalTrackedLiabilities() == 0` invariant.
 
-**Unimplemented (on purpose):** realm deployment to any network (needs a
-security review first), organizer detail-edit screen
-(`UpdateEventDetails` is wired into the tx layer but has no UI yet —
-reserved for a future phase), chunked settlement for very large events
-(documented option only).
+**Unimplemented (on purpose):** realm deployment to any network
+(deployment to Onyx is the current task — security review first),
+organizer detail-edit screen (`UpdateEventDetails` is wired into the tx
+layer but has no UI yet — reserved for a future phase), chunked
+settlement for very large events (documented option only).
 
 **Git note (2026-12-05, resolved):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle
@@ -176,6 +203,35 @@ impossible in unit tests (realm state persists across test functions) |
 `README.md` | views delivered + proposed minimal frontend switch (not
 applied); test matrix and counts updated (51 unit + 3 filetests) |
 Phase 4.5 documentation |
+| 2026-12-06 | `r/turnup/types.gno` | `ReservationViewData`: exported
+display-safe wallet-reservation view struct (state, historical deposit,
+offer target, timestamps; field order = the frontend's positional read
+contract) | Phase 4.6: typed return for `ReservationView` |
+| 2026-12-06 | `r/turnup/views.gno` | `ReservationView(eventID, wallet)`
+(zero value for unknown events / wallet-less reservations); header
+comment covers the fresh value structs | Phase 4.6: wallet read view |
+| 2026-12-06 | `r/turnup/views_test.gno` | 2 unit tests: full lifecycle
+fields (none → active+offer → checked in, offer voided, historical
+deposit kept, read-only stability), zero values + agreement with
+ReservationState/HeldDeposit | Phase 4.6 test matrix |
+| 2026-12-06 | `r/turnup/filetests/views_filetest.gno` | ReservationView
+reads at every lifecycle stage on fresh state (after reserve / no
+reservation / unknown event / after check-in / after settle) | fresh-
+state coverage |
+| 2026-12-06 | `web/src/lib/gno/views.ts` | frontend switch to the public
+views: `AllEventIDs()` discovery, `EventView(id)` + positional
+`V.Fields` struct decoding, `ReservationView(id, wallet)` wallet reads,
+`CurrentHolders` + `ReservationView`-expression incoming offers;
+Render-table parse and all `events[N]…` state expressions deleted |
+Phase 4.6: no frontend coupling to realm internal state |
+| 2026-12-06 | `web/src/lib/gno/views.test.ts` | decoders pinned
+against the vm/qeval_json amino shapes (address fields, zero-value
+N-omission), EventView/ReservationView field orders, zero-value →
+not-found/null mapping | Phase 4.6 test matrix |
+| 2026-12-06 | `README.md`, `web/README.md`, `docs/frontend.md`,
+`docs/testing.md`, `handoff.md` | views documented as consumed, live
+read path rewritten, counts updated (53 unit + 3 filetests; 47 vitest) |
+Phase 4.6 documentation |
 
 ## Architecture
 
@@ -229,16 +285,27 @@ Summarized; the authoritative text with all interpretations is
 
 ## Testing
 
-- **Written:** 51 unit tests (`turnup_test.gno`, `settlement_test.gno`,
+- **Written:** 53 unit tests (`turnup_test.gno`, `settlement_test.gno`,
   `views_test.gno`) + 3 golden filetests.
 - **Executed:** `gno test ./r/...` with gno v1.8.1 — **all pass**
-  (`ok ./r/turnup`; 51 unit + 3 filetests, re-run after Phase 4.5), plus
-  `gno lint` (clean) and `gno fmt -w` (note for agents: sandbox file
-  editing tooling expands tabs to spaces — rewritten `.gno` files need
-  `gno fmt -w` to restore gofmt-style tabs before committing).
+  (`ok ./r/turnup`; 53 unit + 3 filetests, re-run after Phase 4.6), plus
+  `gno lint` (clean) and real `gofmt` for tab restoration (note for
+  agents: sandbox file editing tooling expands tabs to spaces, and
+  `gno fmt` preserves the existing indent character — only the Go
+  `gofmt` rewrites to tabs).
+- Frontend: 47/47 vitest tests, `tsc -b` + vite production build clean.
 - **Failed tests:** none at delivery.
-- **Untested behaviour:** live-network deployment/gas, very large
-  settlement loops, hostile mainnet load (see `docs/testing.md` gaps).
+- **Untested behaviour:** live-network deployment/gas (Onyx run is the
+  current task), very large settlement loops, hostile mainnet load (see
+  `docs/testing.md` gaps).
+- Local-chain verification (scratch infra, not committed): a gnoland
+  devnet (gno v1.8.1, built from the same gno-src tree) ran the realm
+  through the full product lifecycle; the final rehearsal passed 75/75
+  checks (journeys A–G: creation with bonds/policies, exact-deposit
+  reservations, transfers with rights loss, check-in refunds, secret
+  rotation, cancellation + bond split, no-show distribution with exact
+  remainder splits, organizer-failure payouts, zero-attendance refunds,
+  guard rejections, and `TotalTrackedLiabilities() == 0` at the end).
 - Test-environment facts worth knowing before writing new tests: fixed
   clock 1234567890, `SkipHeights` = 5s/height, bank resets between test
   functions, `testing.Set*` must be inline, deposits simulated + swept —
@@ -246,12 +313,15 @@ Summarized; the authoritative text with all interpretations is
 
 ## Current blockers
 
-**Push access: resolved (2026-12-05).** The rotated fine-grained PAT was
-re-provisioned into the sandbox credential store (per docs/automation.md
-storage rules — no secret material exists in this repository) and the
-five Phase 4 commits were pushed and verified on the remote
-(`9c13cf2..e82fdfe`). No blocker currently stands; the Phase 4.5 commit
-rides the same working setup.
+**Push access (2026-12-06, changed):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`) was lost again to a sandbox recycle,
+so local `git push` currently fails (the post-commit hook writes
+`.git/PUSH_FAILED` and the commit stays local — the documented behavior in
+docs/automation.md). Until a new PAT is provisioned into the credential
+store, commits reach the remote through the documented GitHub-API path
+(docs/automation.md, "Synchronization paths" #2): API commits with the same
+descriptive messages and the same trees as the local commits, verified by
+fetching the remote and diffing trees. Not a blocker.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -275,21 +345,20 @@ shared QR cannot prove physical presence.
 1. Read `README.md`, this file, `web/README.md` and `docs/frontend.md`,
    then run the baselines: `scripts/gno.sh test ./r/...` (realm),
    `cd web && npm run build && npm run test` (frontend) — both green.
-2. Frontend switch to the delivered views (approved; documented in
-   docs/frontend.md, "Read-only discovery views"): replace the
-   `Render("")` table parse with `evalArray("AllEventIDs()")`, add the
-   small `evalStruct` helper for `EventView(<id>)` (positional decode via
-   `decodeTypedValue`), treat `ID == 0` as not-found, then delete the
-   qeval state-expression fallbacks in `web/src/lib/gno/views.ts`.
-   Re-run the frontend suite (`web/src/lib/gno/views.test.ts` pins the
-   current parsers, so update it in the same change).
-3. Await product confirmation on the four interpretation items above;
-   adjust `docs/financial-rules.md` + code if any is rejected (each is
-   isolated and small).
-4. Before any deployment: professional security review, then deploy to
-   Onyx per `README.md` ("Deployment prerequisites"), record the realm
-   path here, and set `web/.env` `VITE_REALM_PATH` to activate live mode.
-5. Keep `handoff.md` updated with every change; the pre-commit hook
+2. Product confirmation on the four interpretation items above (or keep
+   them as the documented defaults).
+3. Security review (see docs/security.md invariants + guard table), then
+   deploy to Onyx per `README.md` ("Deployment prerequisites"), record
+   the realm path + tx hash here, and set `web/.env` `VITE_REALM_PATH` to
+   activate live mode. Deployment facts verified on Onyx (2026-12-06):
+   gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
+   needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage
+   fee; the local devnet rehearsal showed block time can lag wall clock
+   by several seconds — wait ≥15s past any on-chain deadline before
+   asserting it. gnokey notes: `--broadcast` prints a TX HASH even when
+   DeliverTx fails — success requires a non-empty hash AND no
+   "--= Error =--" in the output.
+4. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
 ## Git status
@@ -303,14 +372,20 @@ shared QR cannot prove physical presence.
   - `e82fdfe` — docs: frontend documentation and Phase 4 completion
     (Stage 4F; Phase 4 tip)
   - `f0d5c78` — feat(r/turnup): add read-only discovery views
-    AllEventIDs + EventView (Phase 4.5; current tip)
+    AllEventIDs + EventView (Phase 4.5)
+  - `0ddf173` — docs(handoff): record pushed Phase 4.5 commit hash and
+    remote verification (Phase 4.5 tip, pushed)
+  - Phase 4.6 tip (local `f01c37f` after amend): feat(web+realm):
+    frontend live reads through public views — pushed via the GitHub-API
+    path as an equivalent commit; the remote hash is recorded at the next
+    handoff update (same convention as `0ddf173`).
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
-  `origin/main` = `f0d5c78`: the full history (Phase 3 + the five Phase 4
-  commits + the Phase 4.5 commit) is pushed and verified on the remote
-  (`9c13cf2..e82fdfe` fast-forward push, then `e82fdfe..f0d5c78` via the
-  post-commit hook; local `main` is in sync with `origin/main`).
+  Everything through Phase 4.5 (`0ddf173`) is pushed and verified on the
+  remote; the Phase 4.6 commit is pushed through the GitHub-API path with
+  a tree-identical commit (verified by fetch + tree diff; see "Current
+  blockers").
 - **Uncommitted changes:** none.
-- **Push status:** working (rotated PAT in the sandbox credential store,
-  never embedded in the remote URL). Run `scripts/check-uncommitted.sh`
-  to verify drift at any time.
+- **Push status:** git-push blocked (lost PAT, see "Current blockers");
+API pushes working. Run `scripts/check-uncommitted.sh` to verify drift at
+any time.

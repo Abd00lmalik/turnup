@@ -6,9 +6,9 @@ import (
 )
 
 // The view functions below return only scalars, fresh slices and fresh value
-// structs; they never expose internal maps, pointers or the
-// Reservation/Event structs themselves, so callers cannot mutate realm state
-// through a view.
+// structs (EventViewData, ReservationViewData); they never expose internal
+// maps, pointers or the Reservation/Event structs themselves, so callers
+// cannot mutate realm state through a view.
 
 // AllEventIDs returns the IDs of every existing event in ascending order.
 // Events are never deleted, so the order is also creation order. It returns
@@ -54,6 +54,34 @@ func EventView(eventID uint64) EventViewData {
 		ReservedCount:     len(ev.Reservations),
 		AttendeesCount:    len(ev.Attendees),
 		Organizer:         ev.Organizer,
+	}
+}
+
+// ReservationView returns the display-safe snapshot of one wallet's
+// reservation on one event (ReservationViewData): the reservation state,
+// the locked deposit (ugnot exactly as stored, still reported by historical
+// states), the pending transfer offer target and the audit timestamps.
+// This is the frontend's wallet read; it replaces package-state expression
+// reads for reservation details.
+//
+// Unknown events and wallets that hold no reservation for the event return
+// the zero value (State == 0), mirroring the zero-value convention of the
+// other read views (EventView, ReservationState, HeldDeposit).
+func ReservationView(eventID uint64, wallet address) ReservationViewData {
+	ev, ok := events[eventID]
+	if !ok {
+		return ReservationViewData{}
+	}
+	res, ok := ev.Reservations[wallet]
+	if !ok {
+		return ReservationViewData{}
+	}
+	return ReservationViewData{
+		State:         res.Status,
+		DepositAmount: res.DepositAmount,
+		OfferedTo:     res.OfferedTo,
+		CreatedAt:     res.CreatedAt,
+		CheckedInAt:   res.CheckedInAt,
 	}
 }
 

@@ -132,6 +132,136 @@ func TestAllEventIDsStableAcrossOperations(cur realm, t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// ReservationView
+// ---------------------------------------------------------------------------
+
+func TestReservationViewLifecycleFields(cur realm, t *testing.T) {
+	fund(wOrg, 10_000_000)
+	fund(wA, 10_000_000)
+	fund(wB, 10_000_000)
+	now := nowSec()
+
+	testing.SetOriginCaller(wOrg)
+	testing.SetRealm(testing.NewUserRealm(wOrg))
+	testing.SetOriginSend(chain.Coins{})
+	id := CreateEvent(cross(cur), "ResView", "desc", now+40, "Lagos", "",
+		deposit, 3, now+50, now+60, now+70, PolicyAttendees, "", "s3cr3t-qrcode")
+
+	// before any reservation: the zero value
+	if v := ReservationView(id, wA); v != (ReservationViewData{}) {
+		t.Fatalf("no-reservation view must be the zero value, got %+v", v)
+	}
+
+	// wA reserves
+	testing.SetOriginCaller(wA)
+	testing.SetRealm(testing.NewUserRealm(wA))
+	aCoins := chain.Coins{{"ugnot", deposit}}
+	testing.SetOriginSend(aCoins)
+	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(wA, realmAddr, aCoins)
+	Reserve(cross(cur), id)
+
+	v := ReservationView(id, wA)
+	if v.State != ResActive {
+		t.Fatalf("state %d, want %d", v.State, ResActive)
+	}
+	if v.DepositAmount != deposit {
+		t.Fatalf("deposit %d, want %d", v.DepositAmount, deposit)
+	}
+	if v.CreatedAt != now {
+		t.Fatalf("createdAt %d, want %d", v.CreatedAt, now)
+	}
+	if v.OfferedTo != "" {
+		t.Fatalf("no offer pending, got %q", v.OfferedTo.String())
+	}
+	if v.CheckedInAt != 0 {
+		t.Fatalf("checkedInAt must be 0 before check-in, got %d", v.CheckedInAt)
+	}
+
+	// wA offers the reservation to wB; the view reports the target
+	testing.SetOriginCaller(wA)
+	testing.SetRealm(testing.NewUserRealm(wA))
+	testing.SetOriginSend(chain.Coins{})
+	OfferTransfer(cross(cur), id, wB)
+	if v = ReservationView(id, wA); v.OfferedTo != wB {
+		t.Fatalf("offeredTo %q, want %q", v.OfferedTo.String(), wB.String())
+	}
+
+	// wA checks in: state flips, the timestamp is recorded, the offer is void
+	skipTo(60)
+	testing.SetOriginCaller(wOrg)
+	testing.SetRealm(testing.NewUserRealm(wOrg))
+	testing.SetOriginSend(chain.Coins{})
+	ActivateCheckIn(cross(cur), id)
+
+	checkInAt := nowSec()
+	testing.SetOriginCaller(wA)
+	testing.SetRealm(testing.NewUserRealm(wA))
+	testing.SetOriginSend(chain.Coins{})
+	CheckIn(cross(cur), id, "s3cr3t-qrcode")
+
+	v = ReservationView(id, wA)
+	if v.State != ResCheckedIn {
+		t.Fatalf("post-check-in state %d, want %d", v.State, ResCheckedIn)
+	}
+	if v.CheckedInAt != checkInAt {
+		t.Fatalf("checkedInAt %d, want %d", v.CheckedInAt, checkInAt)
+	}
+	if v.OfferedTo != "" {
+		t.Fatal("a checked-in reservation must report no pending offer")
+	}
+	if v.DepositAmount != deposit {
+		t.Fatal("the historical deposit must still be reported after check-in")
+	}
+
+	// the view remains read-only: identical data across repeated calls
+	first := ReservationView(id, wA)
+	for i := 0; i < 3; i++ {
+		if again := ReservationView(id, wA); again != first {
+			t.Fatal("repeated ReservationView calls must return identical data")
+		}
+	}
+}
+
+func TestReservationViewUnknownEventAndHolders(cur realm, t *testing.T) {
+	fund(wOrg, 10_000_000)
+	fund(wA, 10_000_000)
+	now := nowSec()
+
+	testing.SetOriginCaller(wOrg)
+	testing.SetRealm(testing.NewUserRealm(wOrg))
+	testing.SetOriginSend(chain.Coins{})
+	id := CreateEvent(cross(cur), "ResView Zero", "desc", now+40, "Lagos", "",
+		deposit, 3, now+50, now+60, now+70, PolicyAttendees, "", "s3cr3t-qrcode")
+
+	// a wallet that never reserved on this event
+	if v := ReservationView(id, wA); v.State != 0 || v.DepositAmount != 0 ||
+		v.OfferedTo != "" || v.CreatedAt != 0 || v.CheckedInAt != 0 {
+		t.Fatalf("wallet without reservation must get the zero view, got %+v", v)
+	}
+
+	// an unknown event ID
+	if v := ReservationView(999_999_999, wA); v != (ReservationViewData{}) {
+		t.Fatalf("unknown event must return the zero view, got %+v", v)
+	}
+
+	// consistency with the older per-field views
+	testing.SetOriginCaller(wA)
+	testing.SetRealm(testing.NewUserRealm(wA))
+	aCoins := chain.Coins{{"ugnot", deposit}}
+	testing.SetOriginSend(aCoins)
+	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(wA, realmAddr, aCoins)
+	Reserve(cross(cur), id)
+
+	v := ReservationView(id, wA)
+	if v.State != ReservationState(id, wA) {
+		t.Fatal("ReservationView must agree with ReservationState")
+	}
+	if v.DepositAmount != HeldDeposit(id, wA) {
+		t.Fatal("ReservationView must agree with HeldDeposit while active")
+	}
+}
+
+// ---------------------------------------------------------------------------
 // EventView
 // ---------------------------------------------------------------------------
 

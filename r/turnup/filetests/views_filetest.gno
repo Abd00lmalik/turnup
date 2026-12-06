@@ -82,6 +82,13 @@ func main(cur realm) {
 	v = turnup.EventView(id1)
 	println("after reserve:", v.Status, v.ReservedCount, v.AttendeesCount, v.Locked, v.Capacity)
 
+	rv := turnup.ReservationView(id1, guest)
+	println("res view after reserve:", rv.State, rv.DepositAmount, rv.OfferedTo == "", rv.CheckedInAt == 0)
+	rvNone := turnup.ReservationView(id2, guest)
+	println("res view no reservation:", rvNone.State, rvNone.DepositAmount, rvNone.OfferedTo == "")
+	rvMissing := turnup.ReservationView(999999, guest)
+	println("res view unknown event:", rvMissing.State, rvMissing.DepositAmount)
+
 	// organizer activates; guest checks in and is refunded
 	testing.SkipHeights(12) // +60s: the check-in window opens
 	testing.SetOriginCaller(organizer)
@@ -97,6 +104,9 @@ func main(cur realm) {
 	v = turnup.EventView(id1)
 	println("after check-in:", v.Status, v.ReservedCount, v.AttendeesCount, v.Locked)
 
+	rv = turnup.ReservationView(id1, guest)
+	println("res view after check-in:", rv.State, rv.CheckedInAt > 0, rv.OfferedTo == "", rv.DepositAmount)
+
 	// settlement is permissionless; the guest settles
 	testing.SkipHeights(4) // +20s: the event ends
 	testing.SetOriginCaller(guest)
@@ -106,6 +116,9 @@ func main(cur realm) {
 
 	v = turnup.EventView(id1)
 	println("after settle:", v.Status, v.Outcome, v.ReservedCount, v.AttendeesCount, v.Locked)
+
+	rv = turnup.ReservationView(id1, guest)
+	println("res view after settle:", rv.State, rv.DepositAmount)
 
 	ids = turnup.AllEventIDs()
 	println("ids at end:", len(ids), ids[0], ids[1], id1, id2)
@@ -121,6 +134,11 @@ func main(cur realm) {
 // initial schedule: true true true true
 // second event view: 2 View Side Event 1 2 0 5 0 0 true
 // after reserve: 1 1 0 true 2
+// res view after reserve: 1 1000000 true true
+// res view no reservation: 0 0 true
+// res view unknown event: 0 0
 // after check-in: 2 1 1 true
+// res view after check-in: 2 true true 1000000
 // after settle: 4 1 1 1 true
+// res view after settle: 2 1000000
 // ids at end: 2 1 2 1 2

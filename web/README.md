@@ -17,7 +17,7 @@ cd web
 npm install
 npm run dev          # http://localhost:5173
 npm run build        # typecheck + production build
-npm run test         # 43 unit tests (vitest)
+npm run test         # 47 unit tests (vitest)
 npm run preview      # serve the production build
 node scripts/check-contrast.mjs   # WCAG AA token verification
 ```
@@ -71,16 +71,19 @@ rules (demo); the only client-side math is display conversion
 
 ### Live read path
 
-- Event list: the realm's public `Render("")` table (IDs), then one `vm/qeval`
-  state expression per event returning all display fields
-- Wallet reservations: public views `ReservationState` + `HeldDeposit`
-- QR payload: public view `GetEventQR`
-- **Views delivered in Phase 4.5** (`AllEventIDs()`, `EventView(eventID)`):
-  the realm now exposes exactly the discovery and detail reads this app
-  needs; the small switch from the current state-expression fallbacks is
-  documented in `docs/frontend.md` ("Read-only discovery views") and is
-  intentionally deferred to the next frontend change — no frontend file
-  was modified in Phase 4.5 (contract-only phase).
+Every read goes through the realm's public, read-only views (no
+package-state expressions):
+
+- Event discovery: `AllEventIDs()`, then `EventView(id)` per event
+- Wallet reservations: `ReservationView(eventID, wallet)`
+- Incoming transfer offers: `CurrentHolders(eventID)` + one expression
+  reading each holder's pending offer target through `ReservationView`
+- QR payload: `GetEventQR(eventID)`
+
+`vm/qeval_json` encodes struct fields positionally (without names), so the
+views are decoded field-by-field in their declared order with the official
+`decodeTypedValue`; zero values map to not-found / no-reservation
+(`web/src/lib/gno/views.ts`).
 
 ### Live write path
 

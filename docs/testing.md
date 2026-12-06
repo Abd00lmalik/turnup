@@ -3,7 +3,7 @@
 ## Running the tests
 
 ```sh
-./scripts/gno.sh test ./r/...    # 51 unit tests + 3 golden filetests
+./scripts/gno.sh test ./r/...    # 53 unit tests + 3 golden filetests
 ./scripts/gno.sh test . -v      # verbose, from r/turnup
 ./scripts/gno.sh lint ./r/...
 ./scripts/gno.sh fmt ./r/...
@@ -124,7 +124,7 @@ These were established empirically during Phase 3 and shape the test suite:
   throughout; unclaimed payouts cannot exist by construction (all payouts
   are pushed in the settlement transaction)
 
-### Read-only views (Phase 4.5)
+### Read-only views (Phases 4.5 + 4.6)
 - AllEventIDs — no events (fresh state, empty non-nil slice) →
   `views_filetest.gno`
 - AllEventIDs — one event, then multiple events → `views_filetest.gno`,
@@ -142,8 +142,30 @@ These were established empirically during Phase 3 and shape the test suite:
   `TestEventViewLifecycleCounts`, `views_filetest.gno`
 - EventView — no check-in secret in any string field →
   `TestEventViewExposesNoCheckInSecret`
-- Both views — repeated calls return identical data and move no funds
-  (read-only) → `TestEventViewsDoNotChangeState`
+- ReservationView — every field across the reservation lifecycle (none →
+  active + offer → checked in, offer voided, historical deposit kept) →
+  `TestReservationViewLifecycleFields`
+- ReservationView — unknown event and wallet-less reservations return the
+  zero value; agreement with ReservationState and HeldDeposit →
+  `TestReservationViewUnknownEventAndHolders`
+- ReservationView — fresh-state reads at every lifecycle stage →
+  `views_filetest.gno`
+- All views — repeated calls return identical data and move no funds
+  (read-only) → `TestEventViewsDoNotChangeState`,
+  `TestReservationViewLifecycleFields`
+
+### Frontend view decoding (Phase 4.6)
+- Positional struct decoding (`V.Fields`) against the vm/qeval_json amino
+  shapes, including address fields and zero-value N-omission →
+  `web/src/lib/gno/views.test.ts`
+- EventView field order → display model; ID == 0 maps to not-found →
+  `views.test.ts`
+- ReservationView field order → display model; State == 0 maps to null;
+  HeldDeposit display semantics → `views.test.ts`
+- Live read layer against a real local gnoland node (discovery, detail,
+  wallet reads, QR, unknown ids) — exercised during development with the
+  local-chain harness (see handoff.md); the committed suite pins the
+  decoders pure.
 
 ### Golden filetests
 - `deposit_checkin_refund_filetest.gno` — bond, deposit, activation,

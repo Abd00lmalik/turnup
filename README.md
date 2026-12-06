@@ -36,11 +36,14 @@ Phase 3 (smart contract layer) is complete:
 - [x] Optional organizer bonds with equal-split compensation
 - [x] Zero-attendance protection (distinct from organizer failure)
 - [x] Cancellation and permissionless settlement with full fund accounting
-- [x] 51 Gno-native unit tests + 3 golden filetests, all passing
+- [x] 53 Gno-native unit tests + 3 golden filetests, all passing
 - [x] Frontend (Phase 4): landing page, full app experience, wallet +
       realm integration (live mode activates once the realm is deployed)
 - [x] Read-only discovery views for the frontend (Phase 4.5):
       `AllEventIDs()` + `EventView(eventID)`
+- [x] Wallet reservation view (Phase 4.6): `ReservationView(eventID,
+      wallet)`; the frontend now reads only public views (no package-state
+      expressions)
 - [ ] Realm deployment to Onyx (requires security review first)
 
 ## Repository layout
@@ -92,7 +95,7 @@ Requires the `gno` toolchain, v1.8.1 or later. With a local checkout of the
 [gno source](https://github.com/gnolang/gno) at the same version:
 
 ```sh
-./scripts/gno.sh test ./r/...     # runs 51 unit tests + 3 golden filetests
+./scripts/gno.sh test ./r/...     # runs 53 unit tests + 3 golden filetests
 ./scripts/gno.sh lint ./r/...
 ./scripts/gno.sh fmt ./r/...
 ```
@@ -109,7 +112,7 @@ realm is deployed:
 cd web
 npm install
 npm run dev        # http://localhost:5173 — demo mode by default
-npm run test       # 43 unit tests
+npm run test       # 47 unit tests
 npm run build      # production build
 ```
 
@@ -141,14 +144,15 @@ unix seconds.
 | `CancelEvent(cur, eventID)` | organizer | Cancels and settles: refunds outstanding deposits, splits the bond among active holders. |
 | `Settle(cur, eventID)` | anyone | Finalizes an ended event: refunds, forfeitures and bond payout. |
 
-Read-only views include `AllEventIDs` and `EventView` (the frontend's
-discovery and event-detail reads, Phase 4.5), plus `EventStatus`,
-`EventOutcome`, `IsFull`, `ReservationState`, `HeldDeposit`,
-`TotalOutstandingDeposits`, `TotalTrackedLiabilities`, `Attendees`,
-`CurrentHolders`, `EventsByOrganizer`, `GetEventQR`, `CheckInWindowOpen`,
-`EventSummary` and a minimal `Render` for the gno.land web UI. Views return
-only scalars, fresh slices and fresh value structs — never internal
-references, secrets or mutable state.
+Read-only views include `AllEventIDs`, `EventView` and `ReservationView`
+(the frontend's discovery, event-detail and wallet reads, Phases 4.5/4.6),
+plus `EventStatus`, `EventOutcome`, `IsFull`, `ReservationState`,
+`HeldDeposit`, `TotalOutstandingDeposits`, `TotalTrackedLiabilities`,
+`Attendees`, `CurrentHolders`, `EventsByOrganizer`, `GetEventQR`,
+`CheckInWindowOpen`, `EventSummary`, `EventExists` and a minimal `Render`
+for the gno.land web UI. Views return only scalars, fresh slices and
+fresh value structs — never internal references, secrets or mutable
+state.
 
 See [docs/architecture.md](docs/architecture.md) for the full reference and
 [docs/financial-rules.md](docs/financial-rules.md) for every rule.

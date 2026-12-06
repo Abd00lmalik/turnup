@@ -190,6 +190,39 @@ type EventViewData struct {
 	Organizer address
 }
 
+// ReservationViewData is the display-safe snapshot of one wallet's
+// reservation on one event, returned by ReservationView (see views.gno).
+// It carries the reservation's state, its locked deposit (ugnot exactly as
+// stored — the historical amount, still reported after check-in, refund or
+// forfeiture), the pending transfer offer target and the audit timestamps,
+// as plain values.
+//
+// The zero value (State == 0, the no-reservation sentinel) is returned for
+// unknown events and for wallets that hold no reservation for the event;
+// real reservation states start at ResActive == 1.
+//
+// The field order is part of the read API, mirroring the frontend's
+// positional read contract (web/src/lib/gno/views.ts) like EventViewData.
+type ReservationViewData struct {
+	// State is one of ResActive, ResCheckedIn, ResRefunded, ResForfeited;
+	// 0 when there is no reservation for this wallet on this event.
+	State uint8
+	// DepositAmount is the reservation's locked deposit in ugnot, exactly
+	// as stored at reservation time. It never changes and is still
+	// reported by historical states (checked in, refunded, forfeited) so
+	// the frontend can display what the reservation had been worth; 0 when
+	// there is no reservation.
+	DepositAmount int64
+	// OfferedTo is the wallet the current holder offered the reservation
+	// to, or the empty address when there is no pending transfer offer.
+	OfferedTo address
+	// CreatedAt is the unix second at which the reservation was made.
+	CreatedAt int64
+	// CheckedInAt is the unix second at which the holder checked in;
+	// 0 when the reservation has not been checked in.
+	CheckedInAt int64
+}
+
 // validAddress performs an on-chain format check for gno.land account
 // addresses: "g1" followed by 38 lowercase bech32 characters (40 chars
 // total). Full bech32 checksum validation is not available to realms; this
