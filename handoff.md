@@ -93,12 +93,31 @@ organizer-failure settle → zero-attendance settle) passed 75/75 checks
 on the local chain, including guard rejections and the final
 `TotalTrackedLiabilities() == 0` invariant.
 
-**Unimplemented (on purpose):** realm deployment to any network
-(deployment to Onyx is the current task — **security review complete**,
-see docs/security.md "Phase 5 deployment-readiness review"),
-organizer detail-edit screen (`UpdateEventDetails` is wired into the tx
-layer but has no UI yet — reserved for a future phase), chunked
-settlement for very large events (documented option only).
+**Deployed on Onyx (2026-12-06, Phase 5):** the realm is live at
+`gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup` on the
+Onyx testnet (`onyx-1`). Deployment tx hash (base64):
+`esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=` — included at height
+1669082, gas 187,681,869 / wanted 250,000,000, gas-fee 250000ugnot,
+storage deposit ~4.64 GNOT (deployer balance 300 → 295.11 GNOT,
+sequence 1). The deployer key (`turnup-deployer`, the funded wallet
+g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr) lives only in the sandbox
+keybase `/home/z/my-project/.deploy/onyxkeybase` (scratch, gitignored,
+outside the repository; the private key material appears nowhere in
+this repository or this document). Read-only views verified live
+after deployment: `AllEventIDs()` → empty slice, `EventView(1).ID` → 0,
+`EventExists(1)` → false, `TotalTrackedLiabilities()` → 0,
+`EventStatus(1)` → 0, `ReservationView(1, <addr>).State` → 0,
+`GetEventQR(1)` → "", `Render("")` → TurnUp header + "No events yet."
+Deployment fact learned: qeval queries sent seconds after the commit
+returned a transient "package not found" — the node's query state can
+lag the commit briefly; re-query after a few seconds.
+
+**Unimplemented (on purpose):** realm deployment to mainnet (never
+without an external audit), organizer detail-edit screen
+(`UpdateEventDetails` is wired into the tx layer but has no UI yet —
+reserved for a future phase), chunked settlement for very large events
+(documented option only). Onyx deployment is done (see above);
+frontend production hosting (Vercel) is the owner's remaining step.
 
 **Git note (2026-12-05, resolved):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle
@@ -239,6 +258,10 @@ a rotated PAT | remote sync restored; state must reflect reality |
 | 2026-12-06 | `docs/security.md` | Phase 5 deployment-readiness
 review recorded: 17/17 points pass, no code changes required, no
 approved financial behavior altered | pre-deployment gate for Onyx |
+| 2026-12-06 | `handoff.md` | realm deployed to Onyx
+(gno.land/r/g1yuskx…/turnup, tx esMAwCAP7y4…, height 1669082) +
+post-deploy view verification recorded | Phase 5 milestone; state
+must reflect reality |
 
 ## Architecture
 
@@ -356,10 +379,13 @@ shared QR cannot prove physical presence.
    them as the documented defaults).
 3. Security review — **complete** (docs/security.md, "Phase 5
    deployment-readiness review": 17/17 pass, no code changes required, no
-   approved financial behavior altered). Deploy to Onyx per `README.md`
-   ("Deployment prerequisites"), record the realm path + tx hash here,
-   and set `web/.env` `VITE_REALM_PATH` to
-   activate live mode. Deployment facts verified on Onyx (2026-12-06):
+   approved financial behavior altered). **Deployment — complete:** the
+   realm is live on Onyx at `gno.land/r/g1yuskx…/turnup` (full path + tx
+   hash under "Deployed on Onyx" above). Next: activate frontend live
+   mode (`web/.env` `VITE_REALM_PATH`, see web/README.md), exercise the
+   end-to-end journeys on Onyx, then hand over to the owner for the
+   Vercel production deployment. Deployment facts verified on Onyx
+   (2026-12-06):
    gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
    needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage
    fee; the local devnet rehearsal showed block time can lag wall clock
