@@ -113,3 +113,21 @@ rules (see `src/lib/demo/store.test.ts`). Every demo surface carries a
 
 Any static host serves `dist/` (set the env vars at build time). The SPA
 needs URL rewriting for deep links (all routes serve `index.html`).
+
+### Vercel (production plan)
+
+`web/vercel.json` is pre-configured (Vite framework, `npm run build`,
+`dist/`, SPA rewrite for deep links). Import the repository and set:
+
+- **Root Directory**: `web`
+- **Environment variables** (Production + Preview):
+  - `VITE_REALM_PATH` — the deployed realm path (activates live mode);
+    currently `gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup`
+    on the Onyx testnet
+  - `VITE_GNO_RPC_URL` — optional; defaults to
+    `https://rpc.onyx.testnets.gno.land:443`
+  - `VITE_CHAIN_ID` — optional; defaults to `onyx-1`
+
+No secrets are involved: all three values are public chain coordinates,
+baked into the client bundle at build time. The wallet (Adena) holds the
+keys; the site never sees them.

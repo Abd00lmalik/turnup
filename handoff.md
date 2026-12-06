@@ -275,6 +275,11 @@ icons silently disappeared | real mobile UI bug found by browser
 verification; 0 orphan SVG elements after the fix |
 | 2026-12-06 | `docs/frontend.md` | documented the Buffer polyfill
 requirement and the mobile icon fix | live-mode browser prerequisites |
+| 2026-12-06 | `web/vercel.json` (new), `web/README.md` | Vercel
+production config: Vite framework, `npm run build`, `dist/` output, SPA
+rewrite for deep links; deployment docs (Root Directory `web`,
+env vars, no secrets in bundle — verified by bundle scan) | production
+readiness for the owner's Vercel deployment |
 
 ## Architecture
 
