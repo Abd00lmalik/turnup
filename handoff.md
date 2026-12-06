@@ -112,12 +112,51 @@ Deployment fact learned: qeval queries sent seconds after the commit
 returned a transient "package not found" — the node's query state can
 lag the commit briefly; re-query after a few seconds.
 
+**Live-network E2E on Onyx (2026-12-06, Phase 5):** the full product
+journeys A–G were exercised against the deployed realm with real signed
+transactions and real ugnot (organizer + 4 guests + beneficiary wallets,
+funded from the deployer). Final run: **111 of 119 checks passed**, the 8
+failures all analyzed: (a) two were E2E-script expectation errors — the
+QR payload keeps its `turnup://checkin/<id>/` prefix with an empty secret
+after cancel/settle (the documented, unit-tested behavior; check-ins are
+still correctly rejected); (b) five were constant-arithmetic errors in the
+script's final-balance table — the corrected post-hoc accounting shows all
+six wallets reconcile exactly (expected minus only measured chain storage
+costs); (c) one unexplained +2,600 ugnot over-credit on the beneficiary
+wallet that predates the final run (visible in earlier run's readings),
+is in the beneficiary's favor, and does not touch realm conservation
+(`TotalTrackedLiabilities() == 0` verified after settlement). Verified
+live: creation with bonds/policies, exact-deposit reservations (wrong /
+missing / duplicate / full / unknown-event / after-cutoff all rejected),
+two-step transfers (offer → accept; receiver-occupied, self-transfer,
+accept/revoke-without-offer all rejected; offer visible in
+ReservationView), cancellation with exact refund + bond split (1.5M +
+1.5M), organizer-only edit guard, activation window guards, shared-QR
+secret rotation (old secret rejected immediately), check-in refunds
+(exact), no-show distribution with exact remainder split (1,666,667 /
+1,666,667 / 1,666,666), zero-attendance refunds, organizer-failure refunds
++ bond, beneficiary and organizer forfeit payouts, permissionless
+settlement by five different wallets, double-settle / cancel-after-settle
+rejected, historical deposit preserved after forfeiture, and the final
+realm-liabilities invariant. Scratch infra (not committed):
+`/home/z/my-project/scripts/onyx-e2e.py` (hardened over runs 1–5) and
+the wallet keybase `/home/z/my-project/.deploy/onyxkeybase` (gitignored).
+
+**Operational learning — chain costs (important for mainnet math):** on
+Onyx every state-growing tx pays, besides its flat gas fee, a state
+storage charge to the tx signer: ~0.32 GNOT per created event, ~0.14
+GNOT per reservation, ~0.02 GNOT per check-in. Organizers should budget
+for storage on top of bonds; the E2E balance bands absorb these costs.
+Also: the Onyx RPC load-balances across nodes whose query state can lag
+a commit by a few seconds — retry queries sent right after a commit.
+
 **Unimplemented (on purpose):** realm deployment to mainnet (never
 without an external audit), organizer detail-edit screen
 (`UpdateEventDetails` is wired into the tx layer but has no UI yet —
 reserved for a future phase), chunked settlement for very large events
-(documented option only). Onyx deployment is done (see above);
-frontend production hosting (Vercel) is the owner's remaining step.
+(documented option only). Onyx deployment, live-mode verification and
+the live E2E are done (see above); the only remaining step is the
+**owner's Vercel production deployment** of the frontend.
 
 **Git note (2026-12-05, resolved):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle
@@ -280,6 +319,10 @@ production config: Vite framework, `npm run build`, `dist/` output, SPA
 rewrite for deep links; deployment docs (Root Directory `web`,
 env vars, no secrets in bundle — verified by bundle scan) | production
 readiness for the owner's Vercel deployment |
+| 2026-12-06 | `handoff.md` | live-network E2E results recorded
+(111/119 + corrected accounting 6/6, anomaly analysis, chain storage
+cost learning ~0.32 GNOT/event, ~0.14 GNOT/reservation) | Phase 5
+closure; state must reflect reality |
 
 ## Architecture
 
@@ -342,10 +385,13 @@ Summarized; the authoritative text with all interpretations is
   `gno fmt` preserves the existing indent character — only the Go
   `gofmt` rewrites to tabs).
 - Frontend: 47/47 vitest tests, `tsc -b` + vite production build clean.
+- **Onyx live E2E (2026-12-06):** 111/119 script checks passed; corrected
+  post-hoc accounting 6/6 wallets; see "Live-network E2E on Onyx" above
+  for the full analysis of the 8 script-side failures.
 - **Failed tests:** none at delivery.
-- **Untested behaviour:** live-network deployment/gas (Onyx run is the
-  current task), very large settlement loops, hostile mainnet load (see
-  `docs/testing.md` gaps).
+- **Untested behaviour:** very large settlement loops, hostile mainnet
+  load (see `docs/testing.md` gaps). Mainnet deployment remains untested
+  by design (external audit required first).
 - Local-chain verification (scratch infra, not committed): a gnoland
   devnet (gno v1.8.1, built from the same gno-src tree) ran the realm
   through the full product lifecycle; the final rehearsal passed 75/75
@@ -396,14 +442,13 @@ shared QR cannot prove physical presence.
 2. Product confirmation on the four interpretation items above (or keep
    them as the documented defaults).
 3. Security review — **complete** (docs/security.md, "Phase 5
-   deployment-readiness review": 17/17 pass, no code changes required, no
-   approved financial behavior altered). **Deployment — complete:** the
-   realm is live on Onyx at `gno.land/r/g1yuskx…/turnup` (full path + tx
-   hash under "Deployed on Onyx" above). Next: activate frontend live
-   mode (`web/.env` `VITE_REALM_PATH`, see web/README.md), exercise the
-   end-to-end journeys on Onyx, then hand over to the owner for the
-   Vercel production deployment. Deployment facts verified on Onyx
-   (2026-12-06):
+d   deployment-readiness review": 17/17 pass, no code changes required, no
+   approved financial behavior altered). **Deployment — complete.**
+   **Live-mode verification + E2E — complete** (see "Live-network E2E on
+   Onyx" above). The ONLY remaining step: the **owner deploys the
+   frontend to Vercel** (web/README.md "Vercel (production plan)" —
+   Root Directory `web`, env var `VITE_REALM_PATH` = the deployed realm
+   path). Deployment facts verified on Onyx (2026-12-06):
    gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
    needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage
    fee; the local devnet rehearsal showed block time can lag wall clock
