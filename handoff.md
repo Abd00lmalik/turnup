@@ -94,7 +94,8 @@ on the local chain, including guard rejections and the final
 `TotalTrackedLiabilities() == 0` invariant.
 
 **Unimplemented (on purpose):** realm deployment to any network
-(deployment to Onyx is the current task — security review first),
+(deployment to Onyx is the current task — **security review complete**,
+see docs/security.md "Phase 5 deployment-readiness review"),
 organizer detail-edit screen (`UpdateEventDetails` is wired into the tx
 layer but has no UI yet — reserved for a future phase), chunked
 settlement for very large events (documented option only).
@@ -235,6 +236,9 @@ Phase 4.6 documentation |
 | 2026-12-06 | `handoff.md` | record Phase 4.6 push (`deb2fce`,
 fast-forward, fetch-verified) + credential store re-provisioned with
 a rotated PAT | remote sync restored; state must reflect reality |
+| 2026-12-06 | `docs/security.md` | Phase 5 deployment-readiness
+review recorded: 17/17 points pass, no code changes required, no
+approved financial behavior altered | pre-deployment gate for Onyx |
 
 ## Architecture
 
@@ -350,9 +354,11 @@ shared QR cannot prove physical presence.
    `cd web && npm run build && npm run test` (frontend) — both green.
 2. Product confirmation on the four interpretation items above (or keep
    them as the documented defaults).
-3. Security review (see docs/security.md invariants + guard table), then
-   deploy to Onyx per `README.md` ("Deployment prerequisites"), record
-   the realm path + tx hash here, and set `web/.env` `VITE_REALM_PATH` to
+3. Security review — **complete** (docs/security.md, "Phase 5
+   deployment-readiness review": 17/17 pass, no code changes required, no
+   approved financial behavior altered). Deploy to Onyx per `README.md`
+   ("Deployment prerequisites"), record the realm path + tx hash here,
+   and set `web/.env` `VITE_REALM_PATH` to
    activate live mode. Deployment facts verified on Onyx (2026-12-06):
    gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
    needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage

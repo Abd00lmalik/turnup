@@ -139,6 +139,68 @@ would be a stdlib bech32 checksum helper.
 - Storage costs are paid as a deposit by transaction signers per
   gno.land rules; nothing in the realm can avoid them.
 
+## Phase 5 deployment-readiness review (2026-12-06, internal)
+
+A systematic pre-deployment review of the frozen Phase 4.5/4.6 code was
+performed before deploying to Onyx. All 17 review points passed with **no
+code changes required** — and therefore no change to any approved financial
+behavior:
+
+1. Origin-call enforcement: all 12 mutating entry points call
+   `runtime.AssertOriginCall()` (verified per function).
+2. Guard-before-mutation ordering in every entry point (verified per
+   function).
+3. Exact-deposit envelope: `Reserve` requires the attached ugnot to equal
+   `DepositAmount`; non-ugnot or multi-coin envelopes are rejected.
+4. Single payment choke point: every outbound payment goes through
+   `sendUGNOT` (a fresh `BankerTypeRealmSend` per call frame; no banker is
+   stored or escapes the realm).
+5. Integer safety: `capacity * deposit < 2^62` enforced at creation; bond
+   and deposit sums are bounded by coins actually received; `chain` coin
+   arithmetic panics on overflow.
+6. One-wallet-one-seat: map-key uniqueness; re-reservation and transfers to
+   a wallet already holding any reservation (including terminal ones) are
+   rejected.
+7. Reservation state machine: `ResActive → {CheckedIn, Refunded,
+   Forfeited}` only; terminal states reject every further transition.
+8. Event state machine: only legal transitions are reachable
+   (`Open → CheckInActive → Settled`; `Open/CheckInActive → Cancelled`);
+   terminal states reject all money paths.
+9. Every deposit is refunded at most once (refund paths only touch
+   `ResActive`; check-in pays exactly once).
+10. Bonds are accounted separately from deposits at every step.
+11. No-show distribution pays out exactly the forfeited sum
+    (`per*n + rem == forfeited`), remainder ugnot to the earliest
+    attendees.
+12. Bond distribution pays out exactly the bond, remainder to the earliest
+    holders; the bond returns to the organizer when there are no
+    recipients.
+13. Terminal events can never pay out again (Settle rejects terminal
+    states; cancel requires non-terminal; the secret is cleared on
+    termination).
+14. No unauthorized withdrawal path exists (the organizer can only ever
+    receive: the bond back, PolicyOrganizer forfeits, or a
+    recipient-less bond).
+15. Views return only scalars, fresh slices and fresh value structs; no
+    secret exposure except the documented shared-QR gate (`GetEventQR`);
+    view read-only-ness is pinned by tests.
+16. Every window check uses block time (`nowSec()`) inside the contract,
+    independent of any frontend behaviour.
+17. Address format validation on beneficiary and transfer targets; the
+    bech32-checksum limitation stands as documented above.
+
+Edge cases exercised during the review: block-sequential execution closes
+capacity/duplicate races; transfer acceptance is keyed to the receiver
+(front-running gains nothing); simultaneous offers to one wallet are
+rejected as ambiguous; a pending offer is voided by check-in and becomes
+unacceptable afterwards; zero-attendance distribution runs only with
+`n >= 1`; mid-transaction invariant deltas are covered by on-chain atomic
+rollback and the delta-form tests.
+
+Conclusion: **deployment-ready for the Onyx testnet.** The four
+finance-adjacent interpretation items in handoff.md remain as the
+documented defaults (none changes a money path).
+
 ## Outstanding security reviews
 
 - No external audit has been performed. The contract handles testnet-grade
