@@ -37,9 +37,9 @@ function Section({
 }
 
 const swatches: Array<[string, string, string]> = [
-  ["cream", "#FFF7ED", "60% — canvas"],
-  ["surface", "#FFFFFF", "30% — cards/surfaces"],
-  ["accent", "#EA7137", "10% — brand accent"],
+  ["cream", "#FFF7ED", "60% · canvas"],
+  ["surface", "#FFFFFF", "30% · cards/surfaces"],
+  ["accent", "#EA7137", "10% · brand accent"],
   ["accent-strong", "#C2551F", "buttons (AA w/ white)"],
   ["accent-deep", "#A8430F", "accent text (AA on cream)"],
   ["ink", "#292929", "primary text"],
@@ -51,7 +51,7 @@ const swatches: Array<[string, string, string]> = [
 ];
 
 /**
- * Living style guide — internal QA page proving every token and component
+ * Living style guide - internal QA page proving every token and component
  * renders. Unlinked from navigation on purpose.
  */
 export function DesignSystemPage() {
@@ -66,7 +66,7 @@ export function DesignSystemPage() {
         Design system
       </h1>
       <p className="mt-1 text-sm text-ink-muted">
-        Living style guide — tokens, logo and component library.
+        Living style guide: tokens, logo and component library.
       </p>
 
       <Section title="Logo">

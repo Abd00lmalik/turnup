@@ -6,11 +6,11 @@ import { Reveal } from "@/components/landing/Reveal";
 const points = [
   {
     title: "Set the rules once",
-    body: "Deposit, capacity, cutoff and no-show policy are locked at creation — guests always know what they agreed to.",
+    body: "Deposit, capacity, cutoff and no-show policy are locked at creation, so guests always know what they agreed to.",
   },
   {
     title: "One QR for the whole door",
-    body: "Activate check-in when the event starts. One shared QR admits every reservation holder — rotate the secret anytime.",
+    body: "Activate check-in when the event starts. One shared QR admits every reservation holder; rotate the secret anytime.",
   },
   {
     title: "Attendance you can read",
@@ -26,7 +26,7 @@ export function Organizers() {
   const navigate = useNavigate();
   return (
     <section className="relative overflow-hidden">
-      <div className="mx-auto max-w-6xl px-6 py-16 sm:py-24">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <Reveal>
             <div>
@@ -38,7 +38,7 @@ export function Organizers() {
               </h2>
               <p className="mt-4 text-[15px] leading-relaxed text-ink-muted sm:text-base">
                 A refundable deposit filters out the maybe's. The ones who
-                reserve are the ones who come — and if they don't, your
+                reserve are the ones who come, and if they don't, your
                 committed guests split the forfeits.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
@@ -53,8 +53,8 @@ export function Organizers() {
           </Reveal>
           <div className="grid gap-3 sm:grid-cols-2">
             {points.map((p, i) => (
-              <Reveal key={p.title} delay={i * 90}>
-                <Card className="h-full p-5">
+              <Reveal key={p.title} delay={i * 90} className="h-full">
+                <Card interactive className="h-full p-5">
                   <h3 className="font-display text-[15px] font-bold text-ink">
                     {p.title}
                   </h3>

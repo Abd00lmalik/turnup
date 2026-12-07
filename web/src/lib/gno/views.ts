@@ -10,7 +10,7 @@ import {
 } from "@/lib/gno/constants";
 
 /**
- * Live read layer — Phase 4.6.
+ * Live read layer - Phase 4.6.
  *
  * Every read goes through the realm's public, read-only views (Phase 4.5 +
  * ReservationView): AllEventIDs for discovery, EventView for event display
@@ -262,7 +262,7 @@ export async function fetchIncomingOfferLive(
   return null;
 }
 
-/** The event QR payload — straight from the realm's public GetEventQR. */
+/** The event QR payload - straight from the realm's public GetEventQR. */
 export async function fetchEventQRLive(eventId: number): Promise<string> {
   const qr = await evalScalar<string>(`GetEventQR(${eventId})`);
   return qr.trim().replace(/^"|"$/g, "");

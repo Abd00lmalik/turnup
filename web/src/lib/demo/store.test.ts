@@ -21,7 +21,7 @@ import { EventStatus, Policy, ReservationState } from "@/lib/gno/constants";
 /**
  * The demo store must mirror the realm's guard rules and status machine
  * (r/turnup/events.gno, reservations.gno, checkin.gno, settlement.gno).
- * These tests pin that behavior. Time-dependent paths use fake timers —
+ * These tests pin that behavior. Time-dependent paths use fake timers;
  * real users wait for the chain's clock instead.
  */
 

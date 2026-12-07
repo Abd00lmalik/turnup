@@ -15,7 +15,7 @@ const filters: Array<{ id: Filter; label: string }> = [
   { id: "ended", label: "Ended" },
 ];
 
-/** Explore — every event, searchable, filtered by lifecycle stage. */
+/** Explore - every event, searchable, filtered by lifecycle stage. */
 export function ExplorePage() {
   const { data: events, isLoading } = useEvents();
   const [query, setQuery] = useState("");
@@ -97,7 +97,7 @@ export function ExplorePage() {
           description={
             query
               ? "Try a different search, or switch the filter."
-              : "Nothing here yet — check the other filters."
+              : "Nothing here yet. Check the other filters."
           }
         />
       ) : (

@@ -17,13 +17,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses = {
-  /* White on #C2551F — WCAG AA (4.5:1) */
+  /* White on #C2551F - WCAG AA (4.5:1) */
   primary:
     "bg-accent-strong text-white hover:bg-accent-deep active:bg-accent-deep shadow-card",
   secondary:
     "bg-surface text-ink border border-border-strong hover:bg-cream shadow-card",
   ghost: "bg-transparent text-ink-muted hover:bg-accent-soft/70 hover:text-ink",
-  /* White on #C74646 — WCAG AA (4.8:1) */
+  /* White on #C74646 - WCAG AA (4.8:1) */
   destructive: "bg-error text-white hover:bg-[#A93A3A] shadow-card",
 } as const;
 
@@ -34,7 +34,7 @@ const sizeClasses = {
 } as const;
 
 /**
- * Button — the single interactive primitive of the design system.
+ * Button - the single interactive primitive of the design system.
  * 44px minimum height at md/lg (comfortable mobile tap targets).
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -61,8 +61,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || loading}
         aria-busy={loading || undefined}
         className={cn(
-          "inline-flex items-center justify-center font-display font-semibold",
-          "transition-colors duration-200 ease-out select-none",
+          "group/btn inline-flex items-center justify-center font-display font-semibold",
+          "transition-[background-color,border-color,color,transform] duration-200 ease-out select-none",
+          "active:scale-[0.98]",
           "disabled:pointer-events-none disabled:opacity-50",
           variantClasses[variant],
           sizeClasses[size],

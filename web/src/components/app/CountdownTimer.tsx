@@ -12,7 +12,7 @@ export interface CountdownTimerProps {
   showSeconds?: boolean;
 }
 
-/** Live countdown — content, not decoration; updates for everyone. */
+/** Live countdown - content, not decoration; updates for everyone. */
 export function CountdownTimer({
   target,
   label,

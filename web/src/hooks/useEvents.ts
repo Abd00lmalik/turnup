@@ -69,7 +69,7 @@ export function useMySpots() {
           .map((r) => {
             const event = events.data.find((e) => e.id === r.eventId);
             /* Display enrichment (not business logic): historical states
-               report no outstanding deposit — show the event's locked amount. */
+               report no outstanding deposit - show the event's locked amount. */
             const depositUgnot =
               r.depositUgnot > 0 || !event ? r.depositUgnot : event.depositUgnot;
             return { reservation: { ...r, depositUgnot }, event };

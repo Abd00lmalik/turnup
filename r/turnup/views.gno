@@ -20,7 +20,7 @@ func AllEventIDs() []uint64 {
 
 // EventView returns the display-safe snapshot of one event (EventViewData):
 // identity, descriptive fields, the locked financial and schedule parameters,
-// lifecycle state and the current reservation/attendee counts — everything a
+// lifecycle state and the current reservation/attendee counts - everything a
 // frontend needs to render an event page and its reservation availability.
 // It exposes no check-in secret, no transfer-offer state, no holder or
 // attendee addresses and no mutable reference into realm state.

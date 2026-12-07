@@ -3,18 +3,21 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
+import { useConnectWallet } from "@/components/app/ConnectWallet";
 import { useDemoBalance } from "@/lib/wallet/useDemoBalance";
 import { CHAIN_ID, GNO_RPC_URL, LIVE_MODE_AVAILABLE, REALM_PATH } from "@/lib/config";
 import { copyText, formatGnot } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
-/** Profile — wallet, network, mode and about. */
+/** Profile - wallet, network, mode and about. */
 export function ProfilePage() {
-  const { wallet, connect, disconnect, mode, setMode, liveAvailable, isDemo } = useApp();
+  const { wallet, disconnect, setMode, liveAvailable, isDemo } = useApp();
   const { toast } = useToast();
-  const demoBalance = useDemoBalance(mode === "demo" && wallet.status === "connected");
+  const { openPicker, connectDialog } = useConnectWallet();
+  const isDemoWallet = wallet.kind === "demo";
+  const demoBalance = useDemoBalance(isDemoWallet && wallet.status === "connected");
 
-  const balance = isDemo ? demoBalance.data : wallet.balanceUgnot;
+  const balance = isDemoWallet ? demoBalance.data : wallet.balanceUgnot;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -62,7 +65,7 @@ export function ProfilePage() {
               Disconnect
             </Button>
           ) : (
-            <Button size="sm" onClick={() => void connect()}>
+            <Button size="sm" onClick={openPicker}>
               Connect
             </Button>
           )}
@@ -76,7 +79,7 @@ export function ProfilePage() {
             <p className="num mt-0.5 font-display text-2xl font-extrabold text-ink">
               {formatGnot(balance)} <span className="text-sm text-ink-muted">GNOT</span>
             </p>
-            {isDemo && (
+            {isDemoWallet && (
               <p className="mt-1 text-[12px] text-ink-muted">
                 Simulated balance for the demo wallet.
               </p>
@@ -128,7 +131,7 @@ export function ProfilePage() {
         {!LIVE_MODE_AVAILABLE && (
           <p className="mt-3 text-[12px] leading-relaxed text-ink-muted">
             Live mode unlocks once the realm is deployed and its path is
-            configured. {mode === "live" ? "" : ""}
+            configured (VITE_REALM_PATH).
           </p>
         )}
       </Card>
@@ -148,7 +151,11 @@ export function ProfilePage() {
           <div className="flex justify-between gap-4">
             <dt className="text-ink-muted">Wallet type</dt>
             <dd className="font-semibold text-ink">
-              {isDemo ? "Simulated (demo)" : "Adena"}
+              {wallet.status === "connected"
+                ? isDemoWallet
+                  ? "Simulated (demo)"
+                  : "Adena"
+                : "-"}
             </dd>
           </div>
           {!isDemo && (
@@ -167,11 +174,13 @@ export function ProfilePage() {
           <h2 className="font-display text-base font-bold text-ink">TurnUp</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
             Event reservations with refundable GNOT deposits on Gno.land.
-            Deposits are held by the realm contract and released at check-in —
+            Deposits are held by the realm contract and released at check-in;
             the app never touches your funds.
           </p>
         </div>
       </Card>
+
+      {connectDialog}
     </div>
   );
 }

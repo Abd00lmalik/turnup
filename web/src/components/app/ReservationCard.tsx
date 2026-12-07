@@ -9,7 +9,7 @@ import type { EventInfo, MyReservationInfo } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 /**
- * ReservationCard — how "one of my spots" looks anywhere it is listed.
+ * ReservationCard - how "one of my spots" looks anywhere it is listed.
  * All financial states come from the reservation record itself.
  */
 export function ReservationCard({
@@ -73,7 +73,7 @@ export function ReservationCard({
           <span className="num font-semibold">
             {shortAddress(reservation.offeredTo!)}
           </span>{" "}
-          — they must accept before the cutoff.
+          They must accept before the cutoff.
         </p>
       )}
 
@@ -83,7 +83,7 @@ export function ReservationCard({
           {reservation.checkedInAt
             ? formatDateTime(reservation.checkedInAt)
             : ""}{" "}
-          — deposit refunded in the same transaction.
+          Deposit refunded in the same transaction.
         </p>
       )}
       {reservation.state === ReservationState.Refunded && (
@@ -93,7 +93,7 @@ export function ReservationCard({
       )}
       {reservation.state === ReservationState.Forfeited && (
         <p className="mt-3 text-[13px] text-ink-muted">
-          No-show — deposit forfeited and distributed per the event policy.
+          No-show: deposit forfeited and distributed per the event policy.
         </p>
       )}
     </Card>

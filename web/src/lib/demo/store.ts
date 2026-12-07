@@ -1,10 +1,10 @@
 /**
- * ⚠ DEMO STORE — IN-MEMORY SIMULATION, NOT CHAIN DATA ⚠
+ * ⚠ DEMO STORE - IN-MEMORY SIMULATION, NOT CHAIN DATA ⚠
  *
  * The demo store exists so the full app experience can be exercised before
  * the realm is deployed. It mirrors the realm's guard rules and status
  * machine (from r/turnup/events.gno / reservations.gno / checkin.gno /
- * settlement.gno) but performs NO fund accounting — it only flips the
+ * settlement.gno) but performs NO fund accounting - it only flips the
  * states the UI displays. All money math remains the contract's job.
  *
  * Every surface using this store is labeled "Demo" (Badge tone="warning").
@@ -54,7 +54,7 @@ function persist(): void {
     };
     sessionStorage.setItem(STORE_KEY, JSON.stringify(snapshot));
   } catch {
-    /* storage may be unavailable (private mode) — demo still works in-memory */
+    /* storage may be unavailable (private mode) - demo still works in-memory */
   }
 }
 
@@ -71,7 +71,7 @@ function restore(): void {
       for (const [id, secret] of snap.secrets) demoSecrets.set(id, secret);
     }
   } catch {
-    /* corrupt snapshot — fall back to the initial dataset */
+    /* corrupt snapshot - fall back to the initial dataset */
   }
 }
 
@@ -110,7 +110,7 @@ export function getDemoEventQR(eventId: number): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Guard helpers — same rules as the realm, same panic messages.       */
+/* Guard helpers - same rules as the realm, same panic messages.       */
 /* ------------------------------------------------------------------ */
 
 function mustGet(eventId: number): EventInfo {

@@ -3,11 +3,11 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-/* Browser Buffer polyfill — must run before any @gnolang/gno-js-client
+/* Browser Buffer polyfill - must run before any @gnolang/gno-js-client
    import (the live read layer lazy-imports it). */
 import "@/lib/buffer-polyfill";
 
-/* Brand fonts — self-hosted via @fontsource (no runtime font CDN). */
+/* Brand fonts - self-hosted via @fontsource (no runtime font CDN). */
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/inter";
 

@@ -45,7 +45,7 @@ const features = [
   },
   {
     title: "One shared QR, honest rules",
-    body: "A single QR per event — displayed at the door or in the meeting room. The contract, not the app, decides if it counts.",
+    body: "A single QR per event, displayed at the door or in the meeting room. The contract, not the app, decides if it counts.",
     icon: (
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -57,7 +57,7 @@ const features = [
   },
   {
     title: "Spots move freely",
-    body: "Can't make it? Give your reservation to another wallet before the cutoff. No resale, no fees — a straight transfer.",
+    body: "Can't make it? Give your reservation to another wallet before the cutoff. No resale, no fees: a straight transfer.",
     icon: (
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path d="M3 9h15M14.5 5.5L18 9l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -67,7 +67,7 @@ const features = [
   },
   {
     title: "Nobody holds funds hostage",
-    body: "Settlement is permissionless. Once an event ends, anyone can finalize payouts — the money always finds its owner.",
+    body: "Settlement is permissionless. Once an event ends, anyone can finalize payouts. The money always finds its owner.",
     icon: (
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path d="M12 3v18M5 7l14 10M19 7L5 17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -80,7 +80,7 @@ const features = [
 
 export function Features() {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-16 sm:py-24">
+    <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
       <Reveal>
         <h2 className="text-center font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
           Built on promises you can verify
@@ -92,9 +92,9 @@ export function Features() {
       </Reveal>
       <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {features.map((f, i) => (
-          <Reveal key={f.title} delay={(i % 3) * 100}>
-            <div className="h-full rounded-xl border border-border bg-surface p-6 shadow-card transition-transform duration-300 hover:-translate-y-0.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
+          <Reveal key={f.title} delay={(i % 3) * 100} className="h-full">
+            <div className="group h-full rounded-xl border border-border bg-surface p-6 shadow-card transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-accent-strong/30 hover:shadow-pop">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-strong transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110">
                 {f.icon}
               </div>
               <h3 className="mt-4 font-display text-base font-bold text-ink">

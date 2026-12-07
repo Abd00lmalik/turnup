@@ -10,7 +10,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-/** Friendly empty state — used wherever a list can be empty. */
+/** Friendly empty state - used wherever a list can be empty. */
 export function EmptyState({
   title,
   description,

@@ -4,11 +4,11 @@ import { cn } from "@/lib/cn";
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   /** Removes the default surface styling (for custom compositions). */
   bare?: boolean;
-  /** Adds hover lift — for interactive cards only. */
+  /** Adds hover lift - for interactive cards only. */
   interactive?: boolean;
 }
 
-/** Surface card — white tile on the cream canvas, soft warm shadow. */
+/** Surface card - white tile on the cream canvas, soft warm shadow. */
 export function Card({
   bare = false,
   interactive = false,

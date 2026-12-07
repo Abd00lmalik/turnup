@@ -14,7 +14,7 @@ export function NotFoundPage() {
         Page not found
       </h1>
       <p className="mt-2 max-w-sm text-ink-muted">
-        The spot you are looking for does not exist — it may have been moved
+        The spot you are looking for does not exist. It may have been moved
         or never reserved in the first place.
       </p>
       <Button className="mt-8" size="lg" onClick={() => navigate("/")}>

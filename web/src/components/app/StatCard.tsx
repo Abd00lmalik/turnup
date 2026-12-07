@@ -5,7 +5,7 @@ export interface StatCardProps {
   label: string;
   /** Integer ugnot (money variant). */
   valueUgnot?: number;
-  /** Plain display value (count variant) — takes precedence. */
+  /** Plain display value (count variant) - takes precedence. */
   valueText?: string;
   tone?: "default" | "accent" | "success" | "warning" | "error";
   sub?: string;
@@ -20,7 +20,7 @@ const toneClasses = {
   error: "text-error-strong",
 } as const;
 
-/** Stat tile with tabular numerals — money or count. */
+/** Stat tile with tabular numerals - money or count. */
 export function StatCard({
   label,
   valueUgnot,
@@ -34,7 +34,7 @@ export function StatCard({
       ? valueText
       : valueUgnot !== undefined
         ? formatGnot(valueUgnot)
-        : "—";
+        : "N/A";
   const unit =
     valueText === undefined && valueUgnot !== undefined ? (
       <span className="ml-1 text-[12px] font-bold text-ink-muted">GNOT</span>

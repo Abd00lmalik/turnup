@@ -8,7 +8,7 @@ import { ReservationState } from "@/lib/gno/constants";
 import { cn } from "@/lib/cn";
 
 /* ---- nav icons (outline style, 1.7 stroke) ---- */
-/* Each icon must be wrapped in an <svg> so React renders real SVG elements —
+/* Each icon must be wrapped in an <svg> so React renders real SVG elements;
    bare <path>/<circle> fragments inside a <span> become invalid DOM children
    and the icons silently disappear in the mobile bottom tab bar. */
 
@@ -72,10 +72,10 @@ interface NavItem {
 }
 
 /**
- * AppShell — the authenticated-feeling application frame.
+ * AppShell - the authenticated-feeling application frame.
  * Mobile: fixed bottom tab bar (thumb reach) + slim top header.
  * Desktop (sm+): single top navigation.
- * The same five destinations exist everywhere — every wallet is both a
+ * The same five destinations exist everywhere - every wallet is both a
  * guest and an organizer.
  */
 export function AppShell() {

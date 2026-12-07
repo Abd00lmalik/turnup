@@ -19,7 +19,7 @@ import {
 import { formatDateTime, formatGnot, shortAddress } from "@/lib/format";
 
 /**
- * Dashboard — both roles of one wallet.
+ * Dashboard - both roles of one wallet.
  * Guest view: deposit states exactly as the contract records them.
  * Organizer view: events this wallet created, with capacity/attendance.
  */
@@ -99,7 +99,7 @@ export function DashboardPage() {
           label="Awaiting settlement"
           valueUgnot={guest.pendingSettlement}
           tone="warning"
-          sub="Event ended — settle to release"
+          sub="Event ended · settle to release"
         />
         <StatCard label="Refunded" valueUgnot={guest.refunded} tone="success" />
         <StatCard label="Forfeited" valueUgnot={guest.forfeited} tone="error" />

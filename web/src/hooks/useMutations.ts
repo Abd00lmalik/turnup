@@ -15,7 +15,7 @@ import {
 } from "@/lib/demo/store";
 
 /**
- * Mutation hooks — every state-changing user action goes through here.
+ * Mutation hooks - every state-changing user action goes through here.
  *
  * Demo mode executes against the in-memory demo store (clearly labeled);
  * live mode signs the matching realm entry point with Adena and waits for
@@ -223,7 +223,7 @@ export function useCreateEvent() {
       await liveTx(() =>
         txCreateEvent({ ...input, checkInSecret: generateCheckInSecret() }),
       );
-      /* The created event's ID is not returned over the wallet flow — the
+      /* The created event's ID is not returned over the wallet flow - the
          caller lands on the events list instead. */
       return 0;
     },

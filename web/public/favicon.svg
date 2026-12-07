@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- TurnUp symbol: the pin that checks in — a location pin whose inner
+  <!-- TurnUp symbol: the pin that checks in - a location pin whose inner
        dot is a checkmark. Concept: showing up is the commitment. -->
   <rect width="32" height="32" rx="8" fill="#FFF7ED"/>
   <path

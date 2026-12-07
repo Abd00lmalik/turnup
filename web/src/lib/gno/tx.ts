@@ -1,5 +1,5 @@
 /**
- * Live transaction layer — maps every UI action to its realm entry point
+ * Live transaction layer - maps every UI action to its realm entry point
  * with arguments exactly as `r/turnup` declares them. No financial rules
  * are computed here; amounts come from realm reads (event.depositUgnot).
  */

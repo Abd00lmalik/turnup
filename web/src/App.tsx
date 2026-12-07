@@ -49,7 +49,7 @@ function RouteFallback() {
 /**
  * Route map.
  *
- * `/`            landing page (static import — first paint)
+ * `/`            landing page (static import - first paint)
  * `/design`      living style guide (internal QA)
  * `/app/*`       application shell (code-split with all app pages)
  */

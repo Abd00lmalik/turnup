@@ -193,7 +193,7 @@ type EventViewData struct {
 // ReservationViewData is the display-safe snapshot of one wallet's
 // reservation on one event, returned by ReservationView (see views.gno).
 // It carries the reservation's state, its locked deposit (ugnot exactly as
-// stored — the historical amount, still reported after check-in, refund or
+// stored - the historical amount, still reported after check-in, refund or
 // forfeiture), the pending transfer offer target and the audit timestamps,
 // as plain values.
 //

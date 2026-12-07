@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * TurnUp design system — single source of truth.
+ * TurnUp design system - single source of truth.
  *
  * Palette follows the brand rule: Warm Cream 60% (background), White 30%
  * (surfaces), Burnt Orange 10% (accent). Text-safe darkened accent variants
@@ -15,14 +15,14 @@
   --color-cream: #fff7ed;
   --color-surface: #ffffff;
 
-  --color-accent: #ea7137; /* Burnt Orange — brand accents, large text, UI */
+  --color-accent: #ea7137; /* Burnt Orange - brand accents, large text, UI */
   --color-accent-strong: #c2551f; /* AA with white text (buttons); accent
                                     UI elements (rings/icons) on cream/white */
   --color-accent-deep: #a8430f; /* AA as text on cream/white */
   --color-accent-soft: #fbeadd; /* soft accent fill for chips/badges */
 
-  --color-ink: #292929; /* Charcoal — primary text */
-  --color-ink-muted: #71665d; /* Muted — secondary text (AA on cream) */
+  --color-ink: #292929; /* Charcoal - primary text */
+  --color-ink-muted: #71665d; /* Muted - secondary text (AA on cream) */
 
   --color-border: #e9e1d8;
   --color-border-strong: #d4c7b8;

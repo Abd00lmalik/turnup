@@ -1,4 +1,4 @@
-# TurnUp — Event Lifecycle and States
+# TurnUp - Event Lifecycle and States
 
 ## Persisted statuses
 
@@ -30,12 +30,12 @@ This contract refines them as follows:
 | OPEN_FOR_RESERVATIONS | `StatusOpen` | exact |
 | FULL | derived: `IsFull()` == `len(Reservations) >= Capacity` | FULL is a property of the reservation count, not a distinct transition; storing it would add a state that can be recomputed at any time and could drift |
 | CHECK_IN_ACTIVE | `StatusCheckInActive` | exact |
-| COMPLETED | `OutcomeCompleted`, recorded when `Settle` finalizes an event whose check-in had been activated | an event only "completes" at finalization; between end-time and settlement the event is still `StatusCheckInActive` and un-settled — the outcome records the branch |
+| COMPLETED | `OutcomeCompleted`, recorded when `Settle` finalizes an event whose check-in had been activated | an event only "completes" at finalization; between end-time and settlement the event is still `StatusCheckInActive` and un-settled - the outcome records the branch |
 | ORGANIZER_FAILED | `OutcomeOrganizerFailed`, recorded when `Settle` finalizes an event whose check-in was never activated | distinct from COMPLETED: deposits refunded, bond distributed to holders instead of returned |
 | CANCELLED | `StatusCancelled` + `OutcomeCancelled` | cancellation settles in the same transaction, so the terminal state and the outcome are both recorded |
 | SETTLED | `StatusSettled` | terminal post-end settlement |
 
-Zero attendance is `OutcomeCompleted` with `len(Attendees) == 0` — a distinct
+Zero attendance is `OutcomeCompleted` with `len(Attendees) == 0` - a distinct
 outcome from organizer failure, with different payout rules (see
 docs/financial-rules.md).
 
@@ -68,7 +68,7 @@ docs/financial-rules.md).
            └────────────────────────────────────┘
 ```
 
-Note: `StatusOpen` past `EndTime` is not a separate status — `Settle` (which
+Note: `StatusOpen` past `EndTime` is not a separate status - `Settle` (which
 anyone may call once the end time has passed) derives the outcome from whether
 check-in had been activated, records it in `Outcome`, performs all payouts and
 moves the event to `StatusSettled` in the same transaction.

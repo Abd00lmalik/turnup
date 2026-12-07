@@ -7,7 +7,7 @@ import { useApp } from "@/lib/wallet/WalletProvider";
 import { useMySpots } from "@/hooks/useEvents";
 import { ReservationState } from "@/lib/gno/constants";
 
-/** My Spots — every reservation this wallet holds or held. */
+/** My Spots - every reservation this wallet holds or held. */
 export function MySpotsPage() {
   const navigate = useNavigate();
   const { wallet } = useApp();

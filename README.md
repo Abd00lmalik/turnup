@@ -12,16 +12,16 @@ Organizers can optionally post a bond that compensates reservation holders if
 they cancel the event or fail to open check-in.
 
 This repository contains the **complete TurnUp product: the smart
-contract layer (Phase 3) and the web frontend (Phase 4)** — one Gno realm
+contract layer (Phase 3) and the web frontend (Phase 4)** - one Gno realm
 with its test suite and documentation, plus the mobile-first web
 application that talks to it (or runs a clearly-labeled demo mode until
 the realm is deployed).
 
 - **Blockchain**: Gno.land
-- **Language / contracts**: Gno (realms) — no Solidity, no EVM, no external
+- **Language / contracts**: Gno (realms) - no Solidity, no EVM, no external
   database, no oracles
 - **Native token**: $GNOT (`ugnot`, 1 GNOT = 1,000,000 ugnot)
-- **Target network for deployment**: Gno.land Onyx testnet (`onyx-1`) — see
+- **Target network for deployment**: Gno.land Onyx testnet (`onyx-1`) - see
   [Deployment](#deployment-prerequisites)
 
 ## Status
@@ -65,7 +65,7 @@ Phase 3 (smart contract layer) is complete:
 │   ├── gno.sh                toolchain wrapper (sets GNOROOT)
 │   └── check-uncommitted.sh  reports uncommitted drift + handoff reminders
 ├── .githooks/                committed git hooks (pre-commit, post-commit)
-├── web/                       the frontend (Phase 4) — see web/README.md
+├── web/                       the frontend (Phase 4) - see web/README.md
 │   ├── src/
 │   │   ├── lib/gno/          realm reads/writes (qeval + /vm.m_call)
 │   │   ├── lib/wallet/       wallet provider + Adena adapter
@@ -111,7 +111,7 @@ realm is deployed:
 ```sh
 cd web
 npm install
-npm run dev        # http://localhost:5173 — demo mode by default
+npm run dev        # http://localhost:5173 - demo mode by default
 npm run test       # 47 unit tests
 npm run build      # production build
 ```
@@ -126,7 +126,7 @@ See [web/README.md](web/README.md) and
 
 All mutating entry points are crossing functions (`cur realm` first
 parameter) and enforce `runtime.AssertOriginCall()`: only a wallet's own
-transaction can act for that wallet — an intermediary realm can never
+transaction can act for that wallet - an intermediary realm can never
 manipulate a user's deposit. All amounts are integer ugnot; all times are
 unix seconds.
 
@@ -151,7 +151,7 @@ plus `EventStatus`, `EventOutcome`, `IsFull`, `ReservationState`,
 `Attendees`, `CurrentHolders`, `EventsByOrganizer`, `GetEventQR`,
 `CheckInWindowOpen`, `EventSummary`, `EventExists` and a minimal `Render`
 for the gno.land web UI. Views return only scalars, fresh slices and
-fresh value structs — never internal references, secrets or mutable
+fresh value structs - never internal references, secrets or mutable
 state.
 
 See [docs/architecture.md](docs/architecture.md) for the full reference and
@@ -161,17 +161,17 @@ See [docs/architecture.md](docs/architecture.md) for the full reference and
 
 - One reservation per wallet per event; capacity and the reservation cutoff
   close reservations. The reservation deadline is the same cancellation
-  cutoff that governs transfers (there is no separate deadline parameter —
+  cutoff that governs transfers (there is no separate deadline parameter -
   see docs/financial-rules.md).
 - A guest deposit is refunded **at check-in**. Deposits never belong to the
   organizer.
 - No-shows forfeit to checked-in attendees (equal split), the organizer, or a
   designated beneficiary. Indivisible remainder ugnot goes one-by-one to the
-  earliest recipients in deterministic order — no ugnot is ever lost.
+  earliest recipients in deterministic order - no ugnot is ever lost.
 - If check-in was activated but nobody attended, all deposits are refunded
   and the bond returns to the organizer (zero-attendance protection).
 - If check-in was never activated before the end, all deposits are refunded
-  and the bond is split equally among the (transferred) reservation holders —
+  and the bond is split equally among the (transferred) reservation holders -
   a distinct outcome from zero attendance.
 - A cancelled event refunds every outstanding deposit; the organizer can
   never cancel and keep guest deposits.
@@ -208,9 +208,9 @@ storage deposit proportional to code and state size.
 - [Security model and known limitations](docs/security.md)
 - [Testing guide and matrix](docs/testing.md)
 - [Git automation and synchronization](docs/automation.md)
-- [Frontend architecture](docs/frontend.md) — also `web/README.md`
+- [Frontend architecture](docs/frontend.md) - also `web/README.md`
 - [Agent handoff document](handoff.md)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE).

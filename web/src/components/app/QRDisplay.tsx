@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 
 /**
- * QRDisplay — renders the realm-issued event QR payload locally (the
+ * QRDisplay - renders the realm-issued event QR payload locally (the
  * `qrcode` package generates it in-browser; nothing leaves the device).
  * The raw payload is shown for manual entry as a fallback.
  */
@@ -67,7 +67,7 @@ export function QRDisplay({
             style={{ width: size, height: size }}
           >
             {failedRef.current
-              ? "QR could not be generated — use the manual code below."
+              ? "QR could not be generated. Use the manual code below."
               : "Generating QR…"}
           </div>
         )}

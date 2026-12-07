@@ -1,4 +1,4 @@
-# TurnUp — Financial Rules
+# TurnUp - Financial Rules
 
 This document defines every rule that moves or locks money, including the
 product interpretations taken where the specification allowed refinement.
@@ -25,7 +25,7 @@ seconds compared against block time.
 
 - A reservation is bought by attaching **exactly** the event deposit in ugnot
   to `Reserve`. Any other amount, any other denomination, or multiple coins
-  is rejected and (on-chain) the whole transaction rolls back — nothing moves.
+  is rejected and (on-chain) the whole transaction rolls back - nothing moves.
 - One active reservation per wallet per event. Re-reserving after
   transferring away is allowed (the wallet then holds no reservation).
 - Reservations close at `min(capacity reached, ReservationCutoff)`.
@@ -54,7 +54,7 @@ seconds compared against block time.
 ## 4. No-show distribution (at settlement)
 
 Policies are selected at creation and become immutable with the first
-reservation (by construction — there is no setter). For an event that
+reservation (by construction - there is no setter). For an event that
 activated check-in, had at least one attendee, and ended:
 
 - **ATTENDEES**: the total forfeited pool is split equally among wallets
@@ -103,13 +103,13 @@ before the end time. Cancellation settles every payout in the same
 transaction:
 
 - every ACTIVE reservation is refunded its deposit (pending transfer offers
-  are voided — their reservations are refunded, so acceptance is impossible);
+  are voided - their reservations are refunded, so acceptance is impossible);
 - checked-in guests keep the refunds they already received at check-in and
-  receive no further payout **[interpretation — same active-holder rule as
+  receive no further payout **[interpretation - same active-holder rule as
   organizer failure]**;
 - the bond is distributed equally among the active holders (earliest-first
   remainder; back to the organizer when there are none);
-- no-show distribution never applies to a cancelled event — there are no
+- no-show distribution never applies to a cancelled event - there are no
   forfeits because every outstanding deposit is refunded.
 
 An organizer can therefore never cancel an event and keep guest deposits,
@@ -131,14 +131,14 @@ attendance / failure as above).
   payment path between wallets, and any off-chain side deals are outside the
   system's blast radius (the deposit liability never changes hands for money).
 - A new offer replaces the previous one; `RevokeTransferOffer` lets the
-  holder clear it **[addition to the approved rules — flagged in
+  holder clear it **[addition to the approved rules - flagged in
   handoff.md for confirmation]**. If two holders simultaneously offer to the
   same wallet, acceptance is rejected as ambiguous until a holder revokes.
 
 ## 9. Locked event conditions
 
 After the first reservation (`Locked == true`), the following can never
-change — the contract has no code path that writes them: deposit amount,
+change - the contract has no code path that writes them: deposit amount,
 capacity, reservation cutoff, check-in open time, end time, distribution
 policy, beneficiary address, bond amount. Descriptive fields (name,
 description, location/online details, event time) remain editable until

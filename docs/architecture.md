@@ -1,4 +1,4 @@
-# TurnUp — Architecture
+# TurnUp - Architecture
 
 Phase 3B design, as implemented.
 
@@ -48,7 +48,7 @@ gno.land/r/turnup (module "turnup", package turnup)
 All files are one package on purpose: state and invariants are local, there
 is exactly one place money moves (`sendUGNOT` in state.gno), and deploy is a
 single `addpkg`. A pure `/p/` package for the structs was considered and
-rejected — it would add a deploy-order dependency without removing any
+rejected - it would add a deploy-order dependency without removing any
 logic, since every rule needs realm state anyway.
 
 ## State model
@@ -97,13 +97,13 @@ goes to the earliest holders/attendees. Distributions never iterate a map.
 
 - Every mutating entry point is a crossing function: `func Foo(cur realm, ...)`.
   The caller is `cur.Previous().Address()` after `runtime.AssertOriginCall()`,
-  which rejects calls that arrive through an intermediary realm — the pattern
+  which rejects calls that arrive through an intermediary realm - the pattern
   the official wugnot example uses to prevent cross-realm MITM on payments.
 - Deposits arrive through the message **send envelope**: a guest attaches
   exactly the deposit in ugnot to the `MsgCall`. The chain credits the coins
   to the realm account before the realm function runs; the realm verifies the
   envelope with `unsafe.OriginSend()` and records the liability. The realm
-  never needs — and never has — the ability to pull coins from a wallet.
+  never needs - and never has - the ability to pull coins from a wallet.
 - All outbound payments go through a single choke point:
 
 ```go
@@ -124,21 +124,21 @@ func sendUGNOT(cur realm, to address, amount int64) {
 
 See README.md for the public API table. Internal helpers:
 
-- `attachedUGNOT()` — parse/validate the send envelope (0 or exactly 1 ugnot
+- `attachedUGNOT()` - parse/validate the send envelope (0 or exactly 1 ugnot
   coin).
-- `sendUGNOT(cur, to, amount)` — single outbound payment choke point.
-- `mustGetEvent(id)` — lookup or descriptive panic.
-- `refundOutstanding(cur, ev, holders)` — refund + void pending offers.
-- `distributeBond(cur, ev, recipients)` — equal split, remainder to earliest,
+- `sendUGNOT(cur, to, amount)` - single outbound payment choke point.
+- `mustGetEvent(id)` - lookup or descriptive panic.
+- `refundOutstanding(cur, ev, holders)` - refund + void pending offers.
+- `distributeBond(cur, ev, recipients)` - equal split, remainder to earliest,
   or back to the organizer when there are no recipients.
-- `distributeForfeits(cur, ev, total)` — policy switch for forfeited deposits.
-- `totalTrackedLiabilities()` — deterministic sum of outstanding deposits +
+- `distributeForfeits(cur, ev, total)` - policy switch for forfeited deposits.
+- `totalTrackedLiabilities()` - deterministic sum of outstanding deposits +
   unreturned bonds, exposed as `TotalTrackedLiabilities()`.
 
 ## Gas considerations
 
 Settlement, cancellation and zero-attendance refunds loop over all active
-reservations in one transaction. The caller of `Settle` (permissionless —
+reservations in one transaction. The caller of `Settle` (permissionless -
 typically the organizer, a beneficiary or a relayer, all of whom are
 economically incentivized) pays gas proportional to the number of
 reservations. Capacity is validated against `capacity * deposit < 2^62` at

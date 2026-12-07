@@ -1,7 +1,7 @@
 import { QR_PAYLOAD_PREFIX } from "@/lib/gno/constants";
 
 /**
- * QR payload parsing — the realm-issued format is
+ * QR payload parsing - the realm-issued format is
  * `turnup://checkin/<eventID>/<secret>` (see GetEventQR). Shared by the
  * scanner and any manual entry field.
  */

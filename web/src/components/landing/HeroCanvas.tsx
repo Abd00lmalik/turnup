@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Hero canvas — drifting check-in pins.
+ * Hero canvas - drifting check-in pins.
  *
  * Lightweight decorative animation: soft orange pins float upward over the
  * cream canvas with a gentle parallax. Rendered with 2D canvas (no WebGL, no

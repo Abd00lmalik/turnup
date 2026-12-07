@@ -27,7 +27,7 @@ function unixToLocalInput(sec: number): string {
 
 type Step = 1 | 2 | 3;
 
-/** Create event — three steps, validated against the realm's creation guards. */
+/** Create event - three steps, validated against the realm's creation guards. */
 export function CreateEventPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -134,7 +134,7 @@ export function CreateEventPage() {
           toast({
             tone: "success",
             title: "Event created",
-            description: "Share it — the first reservation locks the financial parameters.",
+            description: "Share it: the first reservation locks the financial parameters.",
           });
           /* Live mode: the realm call does not return the new ID through the
              wallet flow; land on the organizer dashboard. */
@@ -189,7 +189,7 @@ export function CreateEventPage() {
           Create an event
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Financial parameters lock with the first reservation — set them right.
+          Financial parameters lock with the first reservation, so set them right.
         </p>
       </div>
       {stepTabs}
@@ -198,7 +198,7 @@ export function CreateEventPage() {
         <Card className="space-y-4 p-5">
           <Input
             label="Event name"
-            placeholder="Gno Builders Meetup — Lisbon"
+            placeholder="Gno Builders Meetup · Lisbon"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required

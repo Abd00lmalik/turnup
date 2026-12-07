@@ -25,7 +25,7 @@ import { EventStatus } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
 
 /**
- * Manage event — organizer controls mapped 1:1 to realm entry points:
+ * Manage event - organizer controls mapped 1:1 to realm entry points:
  * ActivateCheckIn, RotateCheckInSecret, GetEventQR, CancelEvent, Settle.
  */
 export function ManageEventPage() {
@@ -191,7 +191,7 @@ export function ManageEventPage() {
             </p>
             <p className="mt-1 text-[13px] leading-relaxed text-warning-strong/90">
               Settlement pays out refunds, forfeits and the bond. Anyone can
-              trigger it — you do not have to wait for a guest.
+              trigger it; you do not have to wait for a guest.
             </p>
             <Button
               className="mt-3"
@@ -229,12 +229,12 @@ export function ManageEventPage() {
 
         {event.status === EventStatus.Cancelled && (
           <p className="text-sm text-ink-muted">
-            This event was cancelled — every outstanding deposit was refunded.
+            This event was cancelled: every outstanding deposit was refunded.
           </p>
         )}
         {event.status === EventStatus.Settled && (
           <p className="text-sm text-ink-muted">
-            This event is settled — all payouts are final.
+            This event is settled; all payouts are final.
           </p>
         )}
       </Card>
@@ -337,7 +337,7 @@ export function ManageEventPage() {
             </span>{" "}
             bond is split equally among them.
           </li>
-          <li>Checked-in guests already have their refunds — nothing changes for them.</li>
+          <li>Checked-in guests already have their refunds; nothing changes for them.</li>
         </ul>
       </Modal>
     </div>

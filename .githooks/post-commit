@@ -16,7 +16,7 @@ if [ -z "$remote" ]; then
 fi
 
 if ! git push origin HEAD 2>/tmp/turnup-push.err; then
-    echo "post-commit: PUSH FAILED — the commit remains local." >&2
+    echo "post-commit: PUSH FAILED - the commit remains local." >&2
     echo "post-commit: see .git/PUSH_FAILED and docs/automation.md." >&2
     cat /tmp/turnup-push.err >&2
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) push failed" > .git/PUSH_FAILED

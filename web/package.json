@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "TurnUp frontend — event reservations with refundable GNOT deposits on Gno.land",
+  "description": "TurnUp frontend: event reservations with refundable GNOT deposits on Gno.land",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

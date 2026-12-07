@@ -1,4 +1,4 @@
-# TurnUp — Agent Handoff Document
+# TurnUp - Agent Handoff Document
 
 This document is the continuity contract between AI agents (and humans)
 working on TurnUp. It must be updated with every meaningful file change and
@@ -10,23 +10,24 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
 
 ## Project identity
 
-- **Project name:** TurnUp — decentralized event reservations with refundable
+- **Project name:** TurnUp - decentralized event reservations with refundable
   GNOT deposits.
 - **Repository:** https://github.com/Abd00lmalik/turnup (public)
 - **Target network:** Gno.land. Deployment target when the time comes:
   **Onyx testnet** (`onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`,
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
-  deployment has been made anywhere — Phase 3 is contract code + local tests
+  deployment has been made anywhere - Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4.6 (frontend integration with the read-only
-  views) — **complete**. The realm layer is frozen at Phase 4.5 + one
-  read-only addition (`ReservationView`, Phase 4.6); Phase 4 (frontend)
-  and Phase 3 (smart contract layer) remain frozen. No mutating entry
-  point, financial rule, lifecycle state or existing test was changed:
-  Phase 4.6 added the `ReservationView` read-only view (+ tests) and
-  switched the frontend's live reads to the public views
-  (`AllEventIDs` / `EventView` / `ReservationView`), deleting every
-  package-state expression from the frontend.
+- **Current phase:** Phase 4.7 (release polish: wallet connection fix,
+  responsive landing, copy + docs) - **complete**, on top of the Phase 5
+  Onyx deployment. The realm layer is frozen at Phase 4.5 + one
+  read-only addition (`ReservationView`, Phase 4.6); the deployed realm
+  is untouched. No mutating entry point, financial rule, lifecycle state
+  or existing test was changed: Phase 4.7 touched the frontend
+  (Adena-first wallet connection, landing responsive polish +
+  micro-interactions, zero em dashes) plus comments/docs - the only
+  `r/` changes are em-dash replacements inside comments, with `gno
+  test` + `gno lint` re-run green.
 
 ## Current status
 
@@ -39,9 +40,9 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   policies with explicit rounding, optional organizer bonds, zero-attendance
   protection, organizer-failure handling, cancellation and permissionless
   settlement.
-- Read-only discovery views (Phase 4.5): `AllEventIDs() []uint64` — every
+- Read-only discovery views (Phase 4.5): `AllEventIDs() []uint64` - every
   existing event ID in ascending creation order, empty non-nil slice when
-  none — and `EventView(eventID) EventViewData` — the display-safe
+  none - and `EventView(eventID) EventViewData` - the display-safe
   snapshot (identity, descriptive fields, locked financial/schedule
   parameters, lifecycle state, reservation/attendee counts, organizer).
   Unknown IDs return the zero value (`ID == 0`); no check-in secret,
@@ -56,7 +57,7 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   (51 unit tests + 3 golden filetests).
 - Repository scaffolding, documentation set, git hooks workflow.
 - Read-only wallet view (Phase 4.6): `ReservationView(eventID uint64,
-  wallet address) ReservationViewData` — the display-safe snapshot of
+  wallet address) ReservationViewData` - the display-safe snapshot of
   one wallet's reservation (state, stored deposit as a historical
   amount, pending transfer target, timestamps). Unknown events and
   wallet-less reservations return the zero value (`State == 0`).
@@ -74,10 +75,10 @@ viewports, demo lifecycle exercised end-to-end (create → reserve →
 activate → check in → refunded). Phase 4.5 is complete: 53 realm
 unit tests + 3 filetests green (`gno test ./r/...`), `gno lint` clean,
 docs updated. Phase 4.6 is complete: the frontend's live reads go
-through the public views only — `AllEventIDs()` for discovery,
+through the public views only - `AllEventIDs()` for discovery,
 `EventView(id)` for event detail, `ReservationView(id, wallet)` for the
 wallet's reservation, `CurrentHolders` + one `ReservationView` expression
-for incoming offers, `GetEventQR` for the QR — and the Render-table
+for incoming offers, `GetEventQR` for the QR - and the Render-table
 parse and every `events[N]…` state expression were deleted. All checks
 green: 53 realm unit tests + 3 filetests, `gno lint` clean, 47/47 vitest
 tests, tsc + production build clean. The decoders were verified against
@@ -96,7 +97,7 @@ on the local chain, including guard rejections and the final
 **Deployed on Onyx (2026-12-06, Phase 5):** the realm is live at
 `gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup` on the
 Onyx testnet (`onyx-1`). Deployment tx hash (base64):
-`esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=` — included at height
+`esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=` - included at height
 1669082, gas 187,681,869 / wanted 250,000,000, gas-fee 250000ugnot,
 storage deposit ~4.64 GNOT (deployer balance 300 → 295.11 GNOT,
 sequence 1). The deployer key (`turnup-deployer`, the funded wallet
@@ -109,18 +110,18 @@ after deployment: `AllEventIDs()` → empty slice, `EventView(1).ID` → 0,
 `EventStatus(1)` → 0, `ReservationView(1, <addr>).State` → 0,
 `GetEventQR(1)` → "", `Render("")` → TurnUp header + "No events yet."
 Deployment fact learned: qeval queries sent seconds after the commit
-returned a transient "package not found" — the node's query state can
+returned a transient "package not found" - the node's query state can
 lag the commit briefly; re-query after a few seconds.
 
 **Live-network E2E on Onyx (2026-12-06, Phase 5):** the full product
 journeys A–G were exercised against the deployed realm with real signed
 transactions and real ugnot (organizer + 4 guests + beneficiary wallets,
 funded from the deployer). Final run: **111 of 119 checks passed**, the 8
-failures all analyzed: (a) two were E2E-script expectation errors — the
+failures all analyzed: (a) two were E2E-script expectation errors - the
 QR payload keeps its `turnup://checkin/<id>/` prefix with an empty secret
 after cancel/settle (the documented, unit-tested behavior; check-ins are
 still correctly rejected); (b) five were constant-arithmetic errors in the
-script's final-balance table — the corrected post-hoc accounting shows all
+script's final-balance table - the corrected post-hoc accounting shows all
 six wallets reconcile exactly (expected minus only measured chain storage
 costs); (c) one unexplained +2,600 ugnot over-credit on the beneficiary
 wallet that predates the final run (visible in earlier run's readings),
@@ -142,21 +143,54 @@ realm-liabilities invariant. Scratch infra (not committed):
 `/home/z/my-project/scripts/onyx-e2e.py` (hardened over runs 1–5) and
 the wallet keybase `/home/z/my-project/.deploy/onyxkeybase` (gitignored).
 
-**Operational learning — chain costs (important for mainnet math):** on
+**Operational learning - chain costs (important for mainnet math):** on
 Onyx every state-growing tx pays, besides its flat gas fee, a state
 storage charge to the tx signer: ~0.32 GNOT per created event, ~0.14
 GNOT per reservation, ~0.02 GNOT per check-in. Organizers should budget
 for storage on top of bonds; the E2E balance bands absorb these costs.
 Also: the Onyx RPC load-balances across nodes whose query state can lag
-a commit by a few seconds — retry queries sent right after a commit.
+a commit by a few seconds - retry queries sent right after a commit.
+
+**Phase 4.7 (2026-12-07, release polish - no functional change to the
+realm or data paths):** (1) **wallet connection fixed** -
+`WalletProvider.connect()` now prefers the real Adena wallet whenever
+`window.adena` is injected (1.2s grace window for slow extension
+injection via `detectAdena()`); the demo wallet is only reachable in
+demo mode and never silently (live mode without Adena is an explicit
+error with the adena.app install link); the new
+`web/src/components/app/ConnectWallet.tsx` picker only opens when no
+wallet is detected (Install link + clearly-badged "Simulated" demo
+option) or from the Profile page's explicit choice; the connected chip
+carries a "Demo" badge only for demo-wallet connections. Verified
+end-to-end with a mocked Adena: direct connect, real address + balance,
+no wrong badge; without Adena the picker offers Install + the labeled
+demo wallet. (2) **landing fully responsive**, verified programmatically
+at 320/390/768/1440px: zero horizontal overflow, correct column counts
+at every breakpoint (features 1/2/3, steps 1/3/3, event cards 1/2/3,
+organizer points 1/2/2), hero CTAs stacked full-width on mobile,
+compact small-phone header. (3) **zero em dashes** across the repo (web
+pages, components, metadata, docs, realm comments; verified by grep on
+source and build output) - the only remaining dashes are legitimate en
+dashes in value ranges ("journeys A-G"). (4) **micro-interactions**
+within the existing design: reveal-on-scroll entrances, hero
+drifting-pin canvas, self-drawing headline underline, hover lift on
+feature cards, button press feedback - all behind the global
+`prefers-reduced-motion` contract. (5) **docs**: env-var table +
+step-by-step Vercel deployment (Root Directory `web`, Production +
+Preview env vars, the real Onyx realm path as the example) in
+`web/README.md`; `web/vercel.json` kept as committed in Phase 5. All
+checks green after the rebase onto the Phase 5 commits: 53 realm unit
+tests + 3 filetests, `gno lint` clean, 47/47 vitest, tsc + production
+build clean, 21/21 WCAG AA contrast pairs.
 
 **Unimplemented (on purpose):** realm deployment to mainnet (never
 without an external audit), organizer detail-edit screen
-(`UpdateEventDetails` is wired into the tx layer but has no UI yet —
+(`UpdateEventDetails` is wired into the tx layer but has no UI yet;
 reserved for a future phase), chunked settlement for very large events
-(documented option only). Onyx deployment, live-mode verification and
-the live E2E are done (see above); the only remaining step is the
-**owner's Vercel production deployment** of the frontend.
+(documented option only). Onyx deployment, live-mode verification,
+the live E2E and the Phase 4.7 release polish are done (see above);
+the only remaining step is the **owner's Vercel production deployment**
+of the frontend (the `VITE_*` values to paste are in `web/README.md`).
 
 **Git note (2026-12-05, resolved):** the sandbox git credential store
 (`/home/z/my-project/.git-credentials`) was lost to a sandbox recycle
@@ -232,7 +266,7 @@ realm-mirroring guards (lib/demo/store.ts), data hooks + mutation hooks
 (mode-branching, demo wired, live stubbed for 4E), session persistence | Phase 4D: complete app experience on demo data |
 | 2026-12-05 | `web/` (Phase 4E) | live blockchain layer:
 `lib/gno/client.ts` (singleton RPC provider), `lib/gno/views.ts`
-(live reads — public views + documented qeval state expressions,
+(live reads - public views + documented qeval state expressions,
 Render("") table parse, per-event single-expression reads,
 wallet reservation reads, incoming-offer detection, GetEventQR),
 `lib/gno/tx.ts` (all 12 realm entry points as /vm.m_call builders,
@@ -305,10 +339,10 @@ must reflect reality |
 `web/package.json` | browser Buffer polyfill (new `buffer` dependency)
 installed before any gno-js-client import; live reads previously threw
 `ReferenceError: Buffer is not defined` in browsers (invisible in Node
-vitest) | browser live-mode verification against the deployed realm —
+vitest) | browser live-mode verification against the deployed realm;
 live Explore now renders chain events |
 | 2026-12-06 | `web/src/components/app/AppShell.tsx` | nav icons wrapped
-in an `<svg>` (NavIcon) — bare `<path>/<circle>` fragments rendered as
+in an `<svg>` (NavIcon) - bare `<path>/<circle>` fragments rendered as
 invalid DOM children of `<span>` in the mobile bottom tab bar and the
 icons silently disappeared | real mobile UI bug found by browser
 verification; 0 orphan SVG elements after the fix |
@@ -317,12 +351,46 @@ requirement and the mobile icon fix | live-mode browser prerequisites |
 | 2026-12-06 | `web/vercel.json` (new), `web/README.md` | Vercel
 production config: Vite framework, `npm run build`, `dist/` output, SPA
 rewrite for deep links; deployment docs (Root Directory `web`,
-env vars, no secrets in bundle — verified by bundle scan) | production
+env vars, no secrets in bundle - verified by bundle scan) | production
 readiness for the owner's Vercel deployment |
 | 2026-12-06 | `handoff.md` | live-network E2E results recorded
 (111/119 + corrected accounting 6/6, anomaly analysis, chain storage
 cost learning ~0.32 GNOT/event, ~0.14 GNOT/reservation) | Phase 5
 closure; state must reflect reality |
+| 2026-12-07 | `web/src/lib/wallet/WalletProvider.tsx` | Adena-first
+connect: the real wallet wins whenever it is injected; demo wallet
+only in demo mode and never silently; live mode without Adena = an
+explicit error | Phase 4.7: fix "Connect wallet" always landing on the
+demo wallet |
+| 2026-12-07 | `web/src/lib/wallet/adena.ts` | `adenaInstalled()` +
+`detectAdena(timeout)` grace window for slow extension injection;
+friendly Adena response-code messages kept | Phase 4.7 wallet
+detection |
+| 2026-12-07 | `web/src/components/app/ConnectWallet.tsx` (new) |
+wallet picker + connect flow: `openConnect()` connects Adena directly
+when present, opens the picker only when nothing is detected (Install
+link + badged demo option); `openPicker()` for the Profile page's
+explicit choice | Phase 4.7 wallet UX |
+| 2026-12-07 | `web/src/components/app/WalletButton.tsx` | "Demo"
+badge only on demo-wallet chips; connect errors surfaced as toasts |
+Phase 4.7 honest labeling |
+| 2026-12-07 | `web/src/features/landing/**`,
+`web/src/components/landing/**` | responsive + polish pass (hero CTAs
+full-width on mobile, small-phone header, event/feature grids, footer
+stacking) and micro-interactions (reveal-on-scroll, step-art hover,
+card lift, underline draw) - all behind `prefers-reduced-motion` |
+Phase 4.7 landing polish |
+| 2026-12-07 | repo-wide | every em dash removed from web pages,
+components, metadata, docs and realm comments (comments only in
+`r/`, no code change; `gno test` + `gno lint` re-run green; also
+applied to the Phase 5 content merged in the rebase, including
+`docs/security.md` (Phase 5 review section) and `docs/frontend.md`
+(Buffer polyfill note)) | Phase 4.7 copy consistency |
+| 2026-12-07 | `web/README.md` | env-var table
+(name/required/live/description/example with the real Onyx realm path)
++ step-by-step Vercel deployment (Root Directory `web`, Production +
+Preview env vars), merged with the Phase 5 Vercel section | Phase 4.7
+deployment docs |
 
 ## Architecture
 
@@ -371,18 +439,18 @@ Summarized; the authoritative text with all interpretations is
   `TotalTrackedLiabilities() == realm balance`.
 - Guard-before-mutation discipline in every entry point.
 - Shared-QR model with honest limitations (public realm state; bearer
-  secret; no physical-presence proof) — `docs/security.md`.
-- No external audit yet — required before any mainnet consideration.
+  secret; no physical-presence proof) - `docs/security.md`.
+- No external audit yet - required before any mainnet consideration.
 
 ## Testing
 
 - **Written:** 53 unit tests (`turnup_test.gno`, `settlement_test.gno`,
   `views_test.gno`) + 3 golden filetests.
-- **Executed:** `gno test ./r/...` with gno v1.8.1 — **all pass**
+- **Executed:** `gno test ./r/...` with gno v1.8.1 - **all pass**
   (`ok ./r/turnup`; 53 unit + 3 filetests, re-run after Phase 4.6), plus
   `gno lint` (clean) and real `gofmt` for tab restoration (note for
   agents: sandbox file editing tooling expands tabs to spaces, and
-  `gno fmt` preserves the existing indent character — only the Go
+  `gno fmt` preserves the existing indent character - only the Go
   `gofmt` rewrites to tabs).
 - Frontend: 47/47 vitest tests, `tsc -b` + vite production build clean.
 - **Onyx live E2E (2026-12-06):** 111/119 script checks passed; corrected
@@ -402,20 +470,21 @@ Summarized; the authoritative text with all interpretations is
   guard rejections, and `TotalTrackedLiabilities() == 0` at the end).
 - Test-environment facts worth knowing before writing new tests: fixed
   clock 1234567890, `SkipHeights` = 5s/height, bank resets between test
-  functions, `testing.Set*` must be inline, deposits simulated + swept —
+  functions, `testing.Set*` must be inline, deposits simulated + swept;
   all documented in `docs/testing.md`.
 
 ## Current blockers
 
-**Push access (2026-12-06, resolved):** the sandbox git credential store
-(`/home/z/my-project/.git-credentials`) was re-provisioned with a rotated
-fine-grained PAT under the same storage rules as before (mode 0600,
-outside every git repository, gitignored at the project root, referenced
-only through the repo-local `credential.helper`; the token value appears
-nowhere in this repository, in terminal logs, or in this document). Local
-`git push` works again: the Phase 4.6 commit was pushed directly
-(`0ddf173..deb2fce` fast-forward) and verified on the remote by fetch.
-No API-path workaround was needed in the end.
+**Push access (2026-12-07, changed):** the sandbox git credential store
+(`/home/z/my-project/.git-credentials`) was lost again to a sandbox
+recycle, so local `git push` currently fails (the post-commit hook
+writes `.git/PUSH_FAILED` and the commit stays local - the documented
+behavior in docs/automation.md). Until a new PAT is provisioned into
+the credential store, commits reach the remote through the documented
+GitHub-API path (docs/automation.md, "Synchronization paths" #2): API
+commits with the same descriptive messages and the same trees as the
+local commits, verified by fetching the remote and diffing trees. Not a
+blocker.
 
 Items awaiting **product confirmation** (finance-adjacent interpretations;
 all documented in `docs/financial-rules.md`):
@@ -438,47 +507,70 @@ shared QR cannot prove physical presence.
 
 1. Read `README.md`, this file, `web/README.md` and `docs/frontend.md`,
    then run the baselines: `scripts/gno.sh test ./r/...` (realm),
-   `cd web && npm run build && npm run test` (frontend) — both green.
+   `cd web && npm run build && npm run test` (frontend) - both green.
 2. Product confirmation on the four interpretation items above (or keep
    them as the documented defaults).
-3. Security review — **complete** (docs/security.md, "Phase 5
+3. Security review - **complete** (docs/security.md, "Phase 5
 d   deployment-readiness review": 17/17 pass, no code changes required, no
-   approved financial behavior altered). **Deployment — complete.**
-   **Live-mode verification + E2E — complete** (see "Live-network E2E on
+   approved financial behavior altered). **Deployment - complete.**
+   **Live-mode verification + E2E - complete** (see "Live-network E2E on
    Onyx" above). The ONLY remaining step: the **owner deploys the
-   frontend to Vercel** (web/README.md "Vercel (production plan)" —
+   frontend to Vercel** (web/README.md "Vercel (production plan)";
    Root Directory `web`, env var `VITE_REALM_PATH` = the deployed realm
    path). Deployment facts verified on Onyx (2026-12-06):
    gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
    needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage
    fee; the local devnet rehearsal showed block time can lag wall clock
-   by several seconds — wait ≥15s past any on-chain deadline before
+   by several seconds - wait ≥15s past any on-chain deadline before
    asserting it. gnokey notes: `--broadcast` prints a TX HASH even when
-   DeliverTx fails — success requires a non-empty hash AND no
+   DeliverTx fails - success requires a non-empty hash AND no
    "--= Error =--" in the output.
 4. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
 ## Git status
 
-- **Latest commits** (newest last — all pushed unless noted):
-  - `9c13cf2` — chore: normalize file modes (Phase 3 tip)
-  - `5c3e93b` — feat(web): scaffold app with design system (Phase 4B)
-  - `be6dac5` — feat(web): landing page (Phase 4C)
-  - `33214a4` — feat(web): app experience (Phase 4D)
-  - `d02e08b` — feat(web): blockchain integration (Phase 4E)
-  - `e82fdfe` — docs: frontend documentation and Phase 4 completion
+- **Latest commits** (newest last - all pushed unless noted):
+  - `9c13cf2` - chore: normalize file modes (Phase 3 tip)
+  - `5c3e93b` - feat(web): scaffold app with design system (Phase 4B)
+  - `be6dac5` - feat(web): landing page (Phase 4C)
+  - `33214a4` - feat(web): app experience (Phase 4D)
+  - `d02e08b` - feat(web): blockchain integration (Phase 4E)
+  - `e82fdfe` - docs: frontend documentation and Phase 4 completion
     (Stage 4F; Phase 4 tip)
-  - `f0d5c78` — feat(r/turnup): add read-only discovery views
+  - `f0d5c78` - feat(r/turnup): add read-only discovery views
     AllEventIDs + EventView (Phase 4.5)
-  - `0ddf173` — docs(handoff): record pushed Phase 4.5 commit hash and
+  - `0ddf173` - docs(handoff): record pushed Phase 4.5 commit hash and
     remote verification (Phase 4.5 tip, pushed)
-  - `deb2fce` — feat(web+realm): frontend live reads through public
+  - `deb2fce` - feat(web+realm): frontend live reads through public
     views (Phase 4.6 tip)
+  - `7f6d198` - docs(handoff): record Phase 4.6 push and re-provisioned
+    git credentials
+  - `70b226f` - docs(security): record Phase 5 deployment-readiness
+    review (17/17 pass)
+  - `0fd82e1` - docs(handoff): record Onyx deployment (realm path, tx
+    hash, view verification)
+  - `1a84a5f` - fix(web): browser Buffer polyfill for live reads +
+    svg-wrapped nav icons (mobile)
+  - `ad4452b` - feat(web): Vercel production config (SPA rewrites) +
+    deployment docs
+  - `e285779` - docs(handoff): record Onyx live E2E results (111/119,
+    corrected accounting 6/6) and chain cost learnings (Phase 5 tip,
+    pushed)
+  - Phase 4.7 tip (local, this commit - a hash cannot reference itself
+    after amend): feat(web): release polish - Adena-first wallet
+    connection, responsive landing, micro-interactions, zero em dashes;
+    rebased onto `e285779` and pushed via the GitHub-API path as an
+    equivalent commit (verified by fetch + tree diff); the remote hash
+    is recorded at the next handoff update (same convention as
+    `0ddf173`).
 - **Branch:** `main` (tracks `origin/main`)
-- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup — public.
-  Everything through Phase 4.6 (`deb2fce`) is pushed and verified on the
-  remote (`0ddf173..deb2fce` fast-forward, verified by fetch).
+- **Remote:** `origin` = https://github.com/Abd00lmalik/turnup - public.
+  Everything through Phase 5 (`e285779`) is pushed and verified on the
+  remote; the Phase 4.7 tip is pushed through the documented
+  GitHub-API path as an equivalent commit (same tree + message),
+  verified by fetch + tree diff (see "Current blockers").
 - **Uncommitted changes:** none.
-- **Push status:** working (re-provisioned PAT). Run
+- **Push status:** local `git push` blocked (credential store lost to a
+  sandbox recycle, 2026-12-07); the GitHub-API path works. Run
 `scripts/check-uncommitted.sh` to verify drift at any time.

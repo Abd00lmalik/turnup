@@ -1,11 +1,11 @@
 package turnup
 
-// views_test.gno — read-only view tests: AllEventIDs and EventView.
+// views_test.gno - read-only view tests: AllEventIDs and EventView.
 //
 // Same locked patterns as turnup_test.gno (verified against gno v1.8.1):
 // testing.Set* calls, the simulated deposit landing and the crossed realm
 // call are written INLINE in every test function, and realm state persists
-// across test functions — so AllEventIDs assertions are written against a
+// across test functions - so AllEventIDs assertions are written against a
 // captured baseline (strictly ascending, prefix unchanged, new IDs appended)
 // instead of absolute ID sets. The no-events (empty) case needs fresh realm
 // state and is covered by filetests/views_filetest.gno.

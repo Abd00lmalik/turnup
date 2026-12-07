@@ -1,7 +1,7 @@
 /**
- * TurnUp logo — inline React components.
+ * TurnUp logo - inline React components.
  *
- * Concept: "the pin that checks in" — a location pin whose inner dot is a
+ * Concept: "the pin that checks in" - a location pin whose inner dot is a
  * checkmark. Showing up *is* the commitment; the deposit is only the proof.
  *
  * The lockup renders the wordmark as real DOM text (not SVG <text>) so it
@@ -20,7 +20,7 @@ export interface LogoMarkProps extends SVGProps<SVGSVGElement> {
   size?: Size;
 }
 
-/** Standalone symbol — the pin that checks in. */
+/** Standalone symbol - the pin that checks in. */
 export const LogoMark = forwardRef<SVGSVGElement, LogoMarkProps>(
   function LogoMark({ variant = "filled", size = 32, ...props }, ref) {
     return (
@@ -80,7 +80,7 @@ export interface LogoLockupProps extends React.HTMLAttributes<HTMLSpanElement> {
   markOnly?: boolean;
 }
 
-/** Full lockup — symbol + wordmark as DOM text (always crisp, accessible). */
+/** Full lockup - symbol + wordmark as DOM text (always crisp, accessible). */
 export const LogoLockup = forwardRef<HTMLSpanElement, LogoLockupProps>(
   function LogoLockup(
     { size = 28, onDark = false, markOnly = false, className, ...props },

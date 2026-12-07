@@ -86,7 +86,7 @@ export interface EventCardProps {
 }
 
 /**
- * EventCard — the single way an event is summarized anywhere in the app
+ * EventCard - the single way an event is summarized anywhere in the app
  * (home, explore, dashboards, landing preview).
  */
 export function EventCard({ event, interactive = true, className }: EventCardProps) {

@@ -8,7 +8,7 @@
  *
  * Found during live-mode verification against the deployed Onyx realm:
  * the vitest suite runs in Node (Buffer exists) and passed, while the
- * browser threw — see docs/frontend.md (live-mode verification).
+ * browser threw - see docs/frontend.md (live-mode verification).
  */
 import { Buffer } from "buffer";
 

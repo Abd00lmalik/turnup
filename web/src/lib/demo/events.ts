@@ -1,5 +1,5 @@
 /**
- * ⚠ DEMO DATASET — NOT REAL CHAIN DATA ⚠
+ * ⚠ DEMO DATASET - NOT REAL CHAIN DATA ⚠
  *
  * These events exist only in this file. They are used while the TurnUp realm
  * is not yet deployed to Onyx, and anywhere the UI must show what an event
@@ -23,7 +23,7 @@ const now = Math.floor(Date.now() / 1000);
 export const DEMO_EVENTS: EventInfo[] = [
   {
     id: 1,
-    name: "Gno Builders Meetup — Lisbon",
+    name: "Gno Builders Meetup · Lisbon",
     description:
       "Monthly gathering of Gno.land builders. Demos, new realms, and honest post-mortems. Pizza is on the deposit.",
     organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
@@ -92,13 +92,13 @@ export const DEMO_EVENTS: EventInfo[] = [
   },
   {
     id: 4,
-    name: "Intro to Realm Security — Online",
+    name: "Intro to Realm Security · Online",
     description:
       "Live walkthrough of the Gno contract review checklist. Link arrives after check-in opens.",
     organizer: DEMO_WALLET.address,
     eventTime: now + 2 * DAY + 16 * HOUR,
     location: "",
-    onlineDetails: "Online — meeting link shared with holders",
+    onlineDetails: "Online · meeting link shared with holders",
     depositUgnot: 1_000_000,
     capacity: 100,
     reservedCount: 64,
@@ -115,7 +115,7 @@ export const DEMO_EVENTS: EventInfo[] = [
   },
   {
     id: 5,
-    name: "Weekend Run Club — 10K",
+    name: "Weekend Run Club · 10K",
     description:
       "Easy pace, nobody left behind. Coffee after. Deposit refunded at the start line.",
     organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
@@ -138,7 +138,7 @@ export const DEMO_EVENTS: EventInfo[] = [
   },
   {
     id: 6,
-    name: "Ceramics Workshop — Beginners",
+    name: "Ceramics Workshop · Beginners",
     description:
       "Two hours, one mug, all materials included. Small group, hands dirty.",
     organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
@@ -187,7 +187,7 @@ export const DEMO_EVENTS: EventInfo[] = [
   {
     /* Cancelled event: the demo wallet was refunded. */
     id: 8,
-    name: "Rooftop Cinema — Cancelled",
+    name: "Rooftop Cinema · Cancelled",
     description:
       "Cancelled one day ahead; every deposit was refunded automatically.",
     organizer: "g1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",

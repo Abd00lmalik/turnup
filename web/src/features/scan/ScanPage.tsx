@@ -14,7 +14,7 @@ import { parseCheckInPayload } from "@/lib/gno/qr";
  * Scan to check in.
  *
  * The scanner reads the realm-issued QR payload
- * (turnup://checkin/<eventID>/<secret>) with the device camera via jsQR —
+ * (turnup://checkin/<eventID>/<secret>) with the device camera via jsQR;
  * decoding is fully local. Manual entry is always available as a fallback.
  *
  * The payload alone proves nothing: the realm (or, in demo mode, the demo
@@ -53,7 +53,7 @@ export function ScanPage() {
         onSuccess: () => {
           setLastResult({
             ok: true,
-            title: "Checked in — deposit refunded",
+            title: "Checked in: deposit refunded",
             description:
               "Your deposit returned in the same transaction. Enjoy the event!",
           });
@@ -185,7 +185,7 @@ export function ScanPage() {
           Scan to check in
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Point the camera at the event QR — the deposit returns in the same
+          Point the camera at the event QR; the deposit returns in the same
           transaction.
         </p>
       </div>
@@ -298,7 +298,7 @@ export function ScanPage() {
           Enter the code manually
         </h2>
         <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
-          Ask the organizer for the check-in code — it looks like{" "}
+          Ask the organizer for the check-in code. It looks like{" "}
           <code className="num rounded bg-cream px-1.5 py-0.5 text-[12px]">
             turnup://checkin/1/secret
           </code>
@@ -312,7 +312,7 @@ export function ScanPage() {
             onChange={(e) => setManualPayload(e.target.value)}
             error={
               manualPayload.trim() && !manualParsed
-                ? "Unrecognized code — expected turnup://checkin/<eventID>/<secret>"
+                ? "Unrecognized code. Expected turnup://checkin/<eventID>/<secret>"
                 : undefined
             }
           />
@@ -327,7 +327,7 @@ export function ScanPage() {
       </Card>
 
       <p className="text-center text-[12px] leading-relaxed text-ink-muted">
-        The QR alone proves nothing — the contract independently verifies your
+        The QR alone proves nothing; the contract independently verifies your
         reservation and the check-in window.
       </p>
     </div>

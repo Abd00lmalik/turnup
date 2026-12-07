@@ -1,5 +1,5 @@
 /**
- * Contract-facing domain constants — mirrored 1:1 from the TurnUp realm
+ * Contract-facing domain constants - mirrored 1:1 from the TurnUp realm
  * (`r/turnup/types.gno`). The frontend never invents states; it only renders
  * what the contract reports. If these values ever change in the realm, this
  * file must change with them.

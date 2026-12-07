@@ -1,4 +1,4 @@
-# TurnUp — Testing
+# TurnUp - Testing
 
 ## Running the tests
 
@@ -40,7 +40,7 @@ These were established empirically during Phase 3 and shape the test suite:
    frame's realm handle (verified by probing), and realm parameters must not
    be passed through plain helper calls. Every wallet action in the suite is
    therefore written out inline.
-6. **`revive`** catches panics that cross a realm boundary — used by
+6. **`revive`** catches panics that cross a realm boundary - used by
    `mustPanic` for guard tests. Caught panics do **not** roll back realm
    state in the test environment, which mirrors the contract's
    guards-before-mutations discipline: a rejected call must have touched
@@ -49,7 +49,7 @@ These were established empirically during Phase 3 and shape the test suite:
    fresh realm state and compare golden output. Three are included: two
    prove the full payment loops with printed balances, one proves the
    read-only views (including the empty `AllEventIDs` case, which is only
-   observable on fresh state — realm state persists across unit test
+   observable on fresh state - realm state persists across unit test
    functions, so the unit view tests assert against a captured baseline
    instead: strictly ascending, prefix unchanged, new IDs appended).
 
@@ -125,32 +125,32 @@ These were established empirically during Phase 3 and shape the test suite:
   are pushed in the settlement transaction)
 
 ### Read-only views (Phases 4.5 + 4.6)
-- AllEventIDs — no events (fresh state, empty non-nil slice) →
+- AllEventIDs - no events (fresh state, empty non-nil slice) →
   `views_filetest.gno`
-- AllEventIDs — one event, then multiple events → `views_filetest.gno`,
+- AllEventIDs - one event, then multiple events → `views_filetest.gno`,
   `TestAllEventIDsListsNewEventsAscending`
-- AllEventIDs — deterministic ascending ordering (strictly ascending,
+- AllEventIDs - deterministic ascending ordering (strictly ascending,
   prefix stable, new IDs appended in creation order) →
   `TestAllEventIDsListsNewEventsAscending`
-- AllEventIDs — IDs remain listed across reservations, cancellations and
+- AllEventIDs - IDs remain listed across reservations, cancellations and
   settlements → `TestAllEventIDsStableAcrossOperations`, `views_filetest.gno`
-- EventView — valid ID, every display field → `TestEventViewDisplayFields`
-- EventView — unknown ID returns the zero value (ID == 0) →
+- EventView - valid ID, every display field → `TestEventViewDisplayFields`
+- EventView - unknown ID returns the zero value (ID == 0) →
   `TestEventViewUnknownEventID`, `views_filetest.gno`
-- EventView — status, outcome and reservation/attendee counts across the
+- EventView - status, outcome and reservation/attendee counts across the
   lifecycle (open → reserved → check-in active → settled) →
   `TestEventViewLifecycleCounts`, `views_filetest.gno`
-- EventView — no check-in secret in any string field →
+- EventView - no check-in secret in any string field →
   `TestEventViewExposesNoCheckInSecret`
-- ReservationView — every field across the reservation lifecycle (none →
+- ReservationView - every field across the reservation lifecycle (none →
   active + offer → checked in, offer voided, historical deposit kept) →
   `TestReservationViewLifecycleFields`
-- ReservationView — unknown event and wallet-less reservations return the
+- ReservationView - unknown event and wallet-less reservations return the
   zero value; agreement with ReservationState and HeldDeposit →
   `TestReservationViewUnknownEventAndHolders`
-- ReservationView — fresh-state reads at every lifecycle stage →
+- ReservationView - fresh-state reads at every lifecycle stage →
   `views_filetest.gno`
-- All views — repeated calls return identical data and move no funds
+- All views - repeated calls return identical data and move no funds
   (read-only) → `TestEventViewsDoNotChangeState`,
   `TestReservationViewLifecycleFields`
 
@@ -163,16 +163,16 @@ These were established empirically during Phase 3 and shape the test suite:
 - ReservationView field order → display model; State == 0 maps to null;
   HeldDeposit display semantics → `views.test.ts`
 - Live read layer against a real local gnoland node (discovery, detail,
-  wallet reads, QR, unknown ids) — exercised during development with the
+  wallet reads, QR, unknown ids) - exercised during development with the
   local-chain harness (see handoff.md); the committed suite pins the
   decoders pure.
 
 ### Golden filetests
-- `deposit_checkin_refund_filetest.gno` — bond, deposit, activation,
+- `deposit_checkin_refund_filetest.gno` - bond, deposit, activation,
   check-in refund with printed balances at every step
-- `noshow_settlement_filetest.gno` — no-show forfeiture to the organizer,
+- `noshow_settlement_filetest.gno` - no-show forfeiture to the organizer,
   bond return, liabilities back to zero
-- `views_filetest.gno` — the read-only views on fresh state: empty
+- `views_filetest.gno` - the read-only views on fresh state: empty
   `AllEventIDs`, single then multiple ascending IDs, `EventView` across the
   full lifecycle, called exactly as the frontend calls them through
   `vm/qeval`

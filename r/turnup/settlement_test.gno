@@ -1,6 +1,6 @@
 package turnup
 
-// settlement_test.gno — check-in, transfers, no-show distribution, bonds,
+// settlement_test.gno - check-in, transfers, no-show distribution, bonds,
 // cancellation and settlement tests.
 //
 // Same locked patterns as turnup_test.gno (verified against gno v1.8.1):

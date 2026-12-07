@@ -1,5 +1,5 @@
 /**
- * ⚠ DEMO USER — NOT A REAL WALLET ⚠
+ * ⚠ DEMO USER - NOT A REAL WALLET ⚠
  *
  * The demo wallet and its reservations exist only in this file. They let the
  * full app experience be exercised while the realm is not deployed. Every
@@ -11,7 +11,7 @@ import { ReservationState } from "@/lib/gno/constants";
 
 export const DEMO_WALLET = {
   address: "g1turnupdemowallet0000000000000000000000",
-  /** Demo balance shown in the wallet chip — 128 GNOT. */
+  /** Demo balance shown in the wallet chip - 128 GNOT. */
   balanceUgnot: 128_000_000,
 };
 

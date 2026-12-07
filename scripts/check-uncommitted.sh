@@ -14,7 +14,7 @@ report() {
     echo "=== TurnUp repository drift report ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="
 
     if [ -f .git/PUSH_FAILED ]; then
-        echo "!! PUSH FAILED marker present — a previous post-commit push failed;"
+        echo "!! PUSH FAILED marker present - a previous post-commit push failed;"
         echo "   re-push explicitly (docs/automation.md)."
     fi
 
@@ -25,7 +25,7 @@ report() {
         echo "uncommitted changes:"
         echo "$dirty"
         if printf '%s\n' "$dirty" | grep -q 'handoff\.md'; then
-            echo "note: handoff.md has uncommitted changes — stage them with the"
+            echo "note: handoff.md has uncommitted changes - stage them with the"
             echo "      implementation change (pre-commit requires it)."
         else
             impl=$(printf '%s\n' "$dirty" | grep -Ev '^(handoff\.md|\?\? handoff\.md)' || true)

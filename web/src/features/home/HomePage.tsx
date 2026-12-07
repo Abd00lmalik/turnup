@@ -19,7 +19,7 @@ function greeting(): string {
   return "Good evening";
 }
 
-/** Home — personal starting point: next spot, deposits at a glance, what's on. */
+/** Home - personal starting point: next spot, deposits at a glance, what's on. */
 export function HomePage() {
   const navigate = useNavigate();
   const { wallet } = useApp();
@@ -92,7 +92,7 @@ export function HomePage() {
               title={wallet.address ? "No active spots" : "Wallet not connected"}
               description={
                 wallet.address
-                  ? "Reserve a spot — your deposit comes back the moment you check in."
+                  ? "Reserve a spot: your deposit comes back the moment you check in."
                   : "Connect your wallet to see your reservations and deposits."
               }
               action={

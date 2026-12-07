@@ -1,6 +1,6 @@
 package turnup
 
-// turnup_test.gno — comprehensive Gno-native tests for the TurnUp realm.
+// turnup_test.gno - comprehensive Gno-native tests for the TurnUp realm.
 //
 // LOCKED TEST PATTERN (verified empirically against gno v1.8.1):
 //   - The mocked chain starts at unix time 1234567890; testing.SkipHeights(n)
@@ -378,7 +378,7 @@ func TestCreateEventSecretTooShort(cur realm, t *testing.T) {
 //
 // Every action in these tests is written out inline: the testing.Set* calls,
 // the simulated deposit landing (banker send) and the crossed realm call.
-// Helpers must not take realm parameters or call testing.Set* — both were
+// Helpers must not take realm parameters or call testing.Set* - both were
 // verified to leave the test frame's realm handle stale (gno v1.8.1).
 // ---------------------------------------------------------------------------
 

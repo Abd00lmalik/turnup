@@ -11,6 +11,7 @@ import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EventStatusBadge, ReservationStatusBadge } from "@/components/ui/StatusBadge";
 import { CountdownTimer } from "@/components/app/CountdownTimer";
 import { useApp } from "@/lib/wallet/WalletProvider";
+import { useConnectWallet } from "@/components/app/ConnectWallet";
 import { useEvent, useMySpots } from "@/hooks/useEvents";
 import {
   useAcceptTransfer,
@@ -38,13 +39,14 @@ const policyText: Record<number, string> = {
   [Policy.Beneficiary]: "Sent to a designated beneficiary",
 };
 
-/** Event detail — guest-first view; the organizer gets a manage shortcut. */
+/** Event detail - guest-first view; the organizer gets a manage shortcut. */
 export function EventDetailPage() {
   const { eventId } = useParams();
   const id = Number(eventId);
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { wallet, connect } = useApp();
+  const { wallet } = useApp();
+  const { openConnect, connectDialog } = useConnectWallet();
   const { data: event, isLoading, isError } = useEvent(id);
   const { pairs } = useMySpots();
   const nowSec = useNow(1_000) / 1000;
@@ -208,7 +210,7 @@ export function EventDetailPage() {
         </div>
         {event.locked && (
           <p className="mt-3 text-[12px] text-ink-muted">
-            Financial parameters are locked since the first reservation — they can
+            Financial parameters are locked since the first reservation; they can
             never change.
           </p>
         )}
@@ -221,7 +223,7 @@ export function EventDetailPage() {
             <span className="num font-semibold">
               {shortAddress(incomingOffer.data)}
             </span>{" "}
-            offered their spot to you — free to accept.
+            offered their spot to you, free to accept.
           </p>
           <Button
             loading={acceptTransfer.isPending}
@@ -259,7 +261,7 @@ export function EventDetailPage() {
                       aria-hidden="true"
                     />
                     <p className="text-[13px] font-semibold text-success-strong">
-                      Check-in is live — scan the event QR at the venue to get your{" "}
+                      Check-in is live: scan the event QR at the venue to get your{" "}
                       {formatGnot(myReservation.depositUgnot)} GNOT back.
                     </p>
                   </div>
@@ -298,7 +300,7 @@ export function EventDetailPage() {
             )}
             {myReservation.state === ReservationState.CheckedIn && (
               <p className="text-sm text-ink-muted">
-                You checked in — the deposit was refunded in the same transaction.
+                You checked in. The deposit was refunded in the same transaction.
                 Nothing left to do.
               </p>
             )}
@@ -309,7 +311,7 @@ export function EventDetailPage() {
             )}
             {myReservation.state === ReservationState.Forfeited && (
               <p className="text-sm text-ink-muted">
-                No-show — the deposit was distributed per the event policy.
+                No-show: the deposit was distributed per the event policy.
               </p>
             )}
           </div>
@@ -321,7 +323,7 @@ export function EventDetailPage() {
               </h2>
               <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink-muted">
                 {formatGnot(event.depositUgnot)} GNOT will be locked until you
-                check in — then it returns automatically.
+                check in, then it returns automatically.
               </p>
             </div>
             {wallet.address ? (
@@ -329,7 +331,7 @@ export function EventDetailPage() {
                 Reserve spot
               </Button>
             ) : (
-              <Button size="lg" onClick={() => void connect()}>
+              <Button size="lg" onClick={openConnect}>
                 Connect wallet
               </Button>
             )}
@@ -392,7 +394,7 @@ export function EventDetailPage() {
                     toast({
                       tone: "success",
                       title: "Spot reserved",
-                      description: `${formatGnot(event.depositUgnot)} GNOT locked — refunded when you check in.`,
+                      description: `${formatGnot(event.depositUgnot)} GNOT locked, refunded when you check in.`,
                     });
                   },
                   onError: (e) => {
@@ -413,7 +415,7 @@ export function EventDetailPage() {
             <span className="num font-semibold text-ink">
               {formatGnot(event.depositUgnot)} GNOT
             </span>{" "}
-            is sent to the TurnUp realm and locked there — never to the organizer.
+            is sent to the TurnUp realm and locked there, never to the organizer.
           </li>
           <li>Check in with the event QR and it returns in the same transaction.</li>
           <li>Miss the event and it is forfeited per the policy shown above.</li>
@@ -472,6 +474,8 @@ export function EventDetailPage() {
           }
         />
       </Modal>
+
+      {connectDialog}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 /**
- * Adena wallet adapter — Phase 4E.
+ * Adena wallet adapter - Phase 4E.
  *
  * Adena is the primary browser-extension wallet for Gno.land. This adapter
  * wraps the documented `window.adena` injection API
- * (https://docs.adena.app — AddEstablish / GetAccount / DoContract) and
+ * (https://docs.adena.app - AddEstablish / GetAccount / DoContract) and
  * maps every documented response code to a user-facing message.
  *
  * No EVM assumptions anywhere: addresses are g1…, transactions are
@@ -54,12 +54,12 @@ declare global {
 
 /** User-facing messages for every documented Adena response code. */
 const CODE_MESSAGES: Record<string, string> = {
-  "1000": "Adena is not connected to this site yet — connect first.",
-  "1001": "Another Adena request is still open — answer it first.",
+  "1000": "Adena is not connected to this site yet. Connect first.",
+  "1001": "Another Adena request is still open. Answer it first.",
   "1002": "The request format was rejected by Adena.",
-  "2000": "Your Adena wallet is locked — unlock it and try again.",
+  "2000": "Your Adena wallet is locked. Unlock it and try again.",
   "3001": "The connected account does not match the caller.",
-  "3002": "No account found in Adena — create or restore one.",
+  "3002": "No account found in Adena. Create or restore one.",
   "4000": "Request rejected in your wallet.",
   "4001": "Adena could not execute the request.",
   "4005": "This request type is not supported by Adena.",
@@ -68,6 +68,21 @@ const CODE_MESSAGES: Record<string, string> = {
 
 export function adenaInstalled(): boolean {
   return typeof window !== "undefined" && typeof window.adena !== "undefined";
+}
+
+/**
+ * Detect whether an Adena wallet is present in this browser. Extensions
+ * inject `window.adena` shortly after the page loads, so a slow injection
+ * gets a short grace period before being reported as "not installed".
+ */
+export async function detectAdena(timeoutMs = 1_200): Promise<boolean> {
+  if (adenaInstalled()) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 120));
+    if (adenaInstalled()) return true;
+  }
+  return false;
 }
 
 export class AdenaError extends Error {
@@ -85,7 +100,7 @@ export class AdenaError extends Error {
 function requireAdena(): AdenaApi {
   if (!adenaInstalled()) {
     throw new Error(
-      "Adena wallet is not installed. Get it at https://adena.app — it is the standard wallet for Gno.land.",
+      "Adena wallet is not installed. Get it at https://adena.app, the standard wallet for Gno.land.",
     );
   }
   return window.adena!;
@@ -185,7 +200,7 @@ function extractHash(data: unknown): string {
 /**
  * Sign and broadcast one realm call. Returns the transaction hash when
  * Adena reports one. A `code 0` response means the wallet submitted the
- * transaction — it is NOT yet on-chain confirmation (callers use
+ * transaction - it is NOT yet on-chain confirmation (callers use
  * confirmTransaction for that).
  */
 export async function adenaCallRealm(call: RealmCall): Promise<string> {
@@ -205,7 +220,7 @@ export async function adenaCallRealm(call: RealmCall): Promise<string> {
 
 /**
  * Wait for a submitted transaction to be included in a block.
- * Returns true when included; false on timeout (the tx may still land —
+ * Returns true when included; false on timeout (the tx may still land;
  * the UI must not claim success in that case).
  */
 export async function confirmTransaction(

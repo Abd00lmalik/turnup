@@ -1,4 +1,4 @@
-# TurnUp — Security Model and Known Limitations
+# TurnUp - Security Model and Known Limitations
 
 ## Accounting invariants (all enforced by code and tested)
 
@@ -8,7 +8,7 @@
 2. **A deposit is refunded at most once.** Reservation states move
    `ResActive → {CheckedIn, Refunded, Forfeited}` and terminal reservation
    states reject every further transition, including check-in.
-3. **A reservation is checked in at most once** — the same state machine.
+3. **A reservation is checked in at most once** - the same state machine.
 4. **A reservation has only one current owner.** The holder map holds the
    unique key; transfers move it atomically; the receiver must not already
    hold one.
@@ -44,7 +44,7 @@ at all times. The test suite verifies it after every scenario.
   `Reserve`/`CheckIn`/... on behalf of a user; the caller is always the
   signing wallet. This follows the official wugnot example's anti-MITM
   pattern.
-- **Reentrancy**: Gno has no callback hooks during a banker transfer — the
+- **Reentrancy**: Gno has no callback hooks during a banker transfer - the
   banker is a native operation, not a realm call into attacker code. A panic
   anywhere aborts the whole transaction on-chain, rolling back state *and*
   coins together. The classic EVM reentrancy surface does not exist here;
@@ -56,7 +56,7 @@ at all times. The test suite verifies it after every scenario.
   state mutation. This is the discipline that makes even a hypothetical
   partial-failure irrelevant on-chain (the transaction would roll back
   atomically) and keeps the test environment (which does not roll back
-  caught panics — see docs/testing.md) honest about expectations.
+  caught panics - see docs/testing.md) honest about expectations.
 - **Integer safety**: amounts are int64 ugnot. Creation rejects
   `capacity * deposit >= 2^62`, bounding every per-event sum. The `chain`
   coin arithmetic used elsewhere panics on overflow rather than wrapping.
@@ -67,7 +67,7 @@ at all times. The test suite verifies it after every scenario.
 - **Failed transfers**: banker sends panic on failure, aborting the whole
   transaction; there is no silent partial payment path.
 
-## Shared-QR check-in — security model and honest limits
+## Shared-QR check-in - security model and honest limits
 
 Design: one shared QR per event, containing `eventID + secret`. The secret is
 chosen by the organizer at creation (min 8 chars; the client should generate
@@ -83,14 +83,14 @@ What this actually defends:
   secret (tested).
 - After rotation, the old secret stops working immediately (tested).
 
-What this cannot defend — stated plainly, as required by the specification:
+What this cannot defend - stated plainly, as required by the specification:
 
 - **The QR is a shared bearer token.** Anyone who photographs or forwards it
   holds the same authorization. A no-show reservation holder who obtains the
   secret from a friend at the venue can check in remotely.
 - **Realm state is public on Gno.** The secret is readable by anyone who
   queries the realm, exactly like a photograph. The secret is therefore a
-  *coarse gate* — it stops bystanders without reservations and time-shifts —
+  *coarse gate* - it stops bystanders without reservations and time-shifts -
   not proof of physical presence.
 - A **static QR never proves physical presence.** TurnUp's on-chain
   guarantee is: only reservation holders, only during the activated window,
@@ -110,7 +110,7 @@ contract deliberately keeps the simple, auditable shared-secret model.
   reservations and cutoff checks therefore cannot be raced within a block.
 - Mempool front-running: reservations are first-come-first-served by
   transaction order, which is the product's intended semantics. An attacker
-  front-running a transfer *accept* gains nothing — acceptance is keyed to
+  front-running a transfer *accept* gains nothing - acceptance is keyed to
   the receiving wallet.
 - Transfer/check-in race: structurally removed by validating
   `ReservationCutoff <= CheckInOpen` at creation (transfers close before
@@ -125,7 +125,7 @@ Full bech32 checksum validation is not exposed to Gno realms by the standard
 library, so a syntactically-well-formed but checksum-invalid address cannot
 be distinguished on-chain. Impact is limited to misdirected compensation in
 the BENEFICIARY policy or a wasted transfer offer (bank sends to an
-unspendable address would strand funds — the organizer should double-check
+unspendable address would strand funds - the organizer should double-check
 the beneficiary; the wallet UI derives valid bech32 addresses in practice).
 Documented as a known limitation; the smallest viable native improvement
 would be a stdlib bech32 checksum helper.
@@ -143,7 +143,7 @@ would be a stdlib bech32 checksum helper.
 
 A systematic pre-deployment review of the frozen Phase 4.5/4.6 code was
 performed before deploying to Onyx. All 17 review points passed with **no
-code changes required** — and therefore no change to any approved financial
+code changes required** - and therefore no change to any approved financial
 behavior:
 
 1. Origin-call enforcement: all 12 mutating entry points call

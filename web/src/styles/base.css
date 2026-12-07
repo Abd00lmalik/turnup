@@ -1,4 +1,4 @@
-/* TurnUp base styles — element defaults, a11y, motion preferences. */
+/* TurnUp base styles - element defaults, a11y, motion preferences. */
 
 @reference "./tokens.css";
 
@@ -115,9 +115,19 @@
   }
 }
 
+/* Hero underline: the accent stroke under the headline draws itself once. */
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 130;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 /*
  * Global reduced-motion contract: every animation/transitions defined in the
- * app respects this. Motion is decorative only — no information is conveyed
+ * app respects this. Motion is decorative only - no information is conveyed
  * by movement alone.
  */
 @media (prefers-reduced-motion: reduce) {

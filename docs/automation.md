@@ -1,4 +1,4 @@
-# TurnUp — Git Automation and GitHub Synchronization
+# TurnUp - Git Automation and GitHub Synchronization
 
 This repository must stay synchronized with
 [github.com/Abd00lmalik/turnup](https://github.com/Abd00lmalik/turnup), and
@@ -20,7 +20,7 @@ Runs on every `git commit`:
 
 1. **Handoff freshness.** If the staged changes touch anything other than
    `handoff.md`, the hooks themselves, or this document, then `handoff.md`
-   must also be staged — otherwise the commit is rejected. This is the
+   must also be staged - otherwise the commit is rejected. This is the
    mechanical enforcement of "every committed implementation change has a
    corresponding handoff update".
 2. **Secret scanning.** The staged diff is scanned for common credential
@@ -61,16 +61,16 @@ workflow is:
   - the divergence between the local branch and the remote.
 - Optionally run it in watch mode (`scripts/check-uncommitted.sh --watch`)
   to get a periodic reminder. The script only *reads* state and prints a
-  report — it never edits files, so it cannot create update loops (the
+  report - it never edits files, so it cannot create update loops (the
   documented risk of a naive file watcher).
 
 ## Synchronization paths
 
-1. **Developer / agent with git credentials** — the normal path: commit
+1. **Developer / agent with git credentials** - the normal path: commit
    (hooks validate handoff + secrets), the post-commit hook pushes, failures
    are reported as above.
 2. **Agent without local git credentials (e.g. operating through the GitHub
-   API)** — the path used during Phase 3: the working tree here is the
+   API)** - the path used during Phase 3: the working tree here is the
    source of truth; changes are pushed as API commits with the same
    descriptive messages, and the commit hashes are recorded in
    `handoff.md`'s change log. The hooks still run for any local commit, and
