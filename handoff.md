@@ -674,11 +674,11 @@ shared QR cannot prove physical presence.
   - Phase 4.9 tip (`70686d4`, pushed, was the remote tip before this
     session's Phase 4.10): fix(web): live-by-default config + landing
     reads the realm from Onyx
-  - Phase 4.10 tip (this commit; its remote hash is recorded at the
-    next handoff update, same convention as `0ddf173`): fix(web):
-    real transaction confirmation (poll deliver_tx by hash, no infinite
-    loading) + organizer check-in QR on the creation success screen +
-    demo mode fully removed (no mocks)
+  - Phase 4.10 tip (`69c388a`, pushed 2026-12-08, verified on the
+    remote via `git ls-remote`): fix(web): real transaction confirmation
+    (poll deliver_tx by hash, no infinite loading) + organizer check-in
+    QR on the creation success screen + demo mode fully removed (no
+    mocks)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup - public.
   Everything through Phase 5 (`e285779`) was already on the remote;
