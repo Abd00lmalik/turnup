@@ -18,41 +18,62 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere - Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4.8 (wallet connection correction:
-  Adena-only, demo fallback removed) - **complete**, on top of Phase
-  4.7. The realm layer is frozen at Phase 4.5 + one read-only addition
-  (`ReservationView`, Phase 4.6); the deployed realm is untouched - no
-  mutating entry point, financial rule, lifecycle state or existing realm
-  test was changed; Phase 4.7 + 4.8 touched the frontend only. Phase 4.8
-  removes the demo wallet fallback from the Connect Wallet flow entirely
-  (Adena or nothing, explicit approval, real account, all failure modes
-  handled), keeps the simulated dataset as a separate clearly-labeled
-  read-only preview, pins the no-silent-demo-connection contract with 12
-  new WalletProvider tests, and sets `VITE_REALM_PATH` to the deployed
-  Onyx realm in the env docs (live mode now the default when configured).
-  Verified this session on the real working tree (not from a prior
-  summary): 59/59 vitest, `tsc -b` clean, `vite build` clean.
-- **Phase 4.9 (live-by-default config + landing on chain data) -
-  complete, same session:** the production build previously required
-  `VITE_REALM_PATH` to be set in the host (Vercel had it unset, so the
-  live site showed the preview-mode landing with a "realm not deployed
-  yet" badge). Now every config value carries its working default in
-  code (`REALM_PATH` defaults to the deployed Onyx realm, RPC/chain are
-  already defaulted), so a bare Vercel project with zero env vars runs
-  on live data; only an explicitly empty `VITE_REALM_PATH` forces the
-  labeled preview. The landing "What's on TurnUp" section now reads
-  the realm's current events straight from Onyx (badge: "Live · Onyx
-  testnet"; loading skeletons; if the chain is unreachable the clearly
-  labeled simulated preview is shown with an explanatory note) instead
-  of always rendering the demo dataset with a "realm not deployed
-  yet" badge. Verified with a real browser against the production
-  build served locally: landing shows the real Onyx events, badge
-  "Live · Onyx testnet", zero console errors; 62/62 vitest (3 new
-  config-default tests), `tsc -b` clean, `vite build` clean.
+- **Current phase:** Phase 4.10 (real transaction confirmation + organizer
+  check-in QR + demo mode fully removed) - complete, same repo state as
+  Phase 4.9 plus this session's fixes. The user reported three live-app
+  problems: (1) event creation hung forever after Adena approval,
+  (2) reservation confirmation hung the same way, (3) the check-in QR
+  was not immediately available after creation. All three are fixed in
+  the frontend only - the deployed realm is untouched. The root cause
+  of (1)/(2) was the old confirmation gate (tm2 `waitForTransaction`
+  scans forward from the current height and misses txs Adena already
+  broadcast, so "confirmed" never became true and the UI spun forever);
+  it is replaced by polling the RPC `tx` endpoint by hash with a bounded
+  budget, reading the real deliver_tx result (committed / failed with
+  the realm panic / pending timeout), and the mutations now verify the
+  post-transaction on-chain state (new event discovered by ID, reservation
+  Active / CheckedIn) before invalidating the React Query caches. For
+  (3): creation now resolves with the REAL new event ID (diffing
+  EventsByOrganizer before/after), the success screen shows the
+  realm-issued QR immediately (Save PNG / Share / Copy, link to the
+  event page), and the manage page exposes it before and during the
+  window. Demo mode is REMOVED entirely (owner instruction: no mocks):
+  `src/lib/demo/` deleted, wallet context is wallet-only, the profile
+  mode toggle is gone, and the landing shows honest empty/error states
+  instead of a simulated dataset. 83/83 vitest, `tsc -b` clean,
+  `vite build` clean, and the full user journey was verified on Onyx
+  with REAL signed transactions (see "Live-network verification" in
+  Current status).
 
 ## Current status
 
 **Completed and verified (gno v1.8.1, all tests green):**
+
+**Live-network verification of THIS session's fixes (2026-12-08, Onyx, no
+mocks):** `scripts/e2e/onyx-journey.mjs` + `scripts/e2e/onyx-rotation.mjs`
+(sign with the owner-provided deployer key via `TURNUP_ORG_KEY` /
+`TURNUP_ORG_KEY_FILE`; the key never enters the repo) exercised the exact
+frontend transaction lifecycle against the deployed realm: CreateEvent
+committed by tx-hash polling (height 1712955), the new event's ID discovered
+by diffing `EventsByOrganizer` (event 35), `GetEventQR` == the payload
+`turnup://checkin/35/<client-generated secret>`, Reserve committed (1712956)
+with the reservation verified Active, ActivateCheckIn (1712976), CheckIn
+(1712977) with the reservation verified CheckedIn and the deposit refunded
+in the same transaction (net +480200ugnot), duplicate check-in rejected
+("turnup: the reservation is not active..."), secret rotation making the
+old QR fail ("turnup: invalid check-in authorization") and GetEventQR
+return the new payload, and a reservationless wallet rejected ("turnup:
+the caller holds no reservation..."). Real deliver_tx shapes were captured
+and encoded verbatim as fixtures in `adena.test.ts`. Onyx economics
+measured: gas price 1ugnot/1000gas charged flat as the DECLARED gas_fee,
+event creation pays a storage deposit (~318200ugnot / 3182 bytes), a
+reservation adds ~139100ugnot of storage, and the chain clock lags wall
+clock - wait >=20s past an on-chain deadline before asserting it. Event
+30 (DevFest, organizer = deployer, sole holder = deployer) was cancelled
+to recover its 100 GNOT bond + 10 GNOT deposit back into the deployer
+wallet (~110 GNOT available for future verification runs). Test events
+31-35 on-chain are clearly labeled automated verification events that
+self-expire.
 
 - Single realm `gno.land/r/turnup` (package `turnup`) implementing the full
   product: event creation with locked financial parameters, exact-deposit
@@ -237,6 +258,18 @@ repository, in terminal logs, or in this document).
 
 | Date (UTC) | File | Change | Why |
 |---|---|---|---|
+| 2026-12-08 | `web/src/lib/gno/txhash.ts` (new) + test | tx hash normalization (Adena base64 <-> RPC hex) and realm failure-log parsing | the old gate could not watch wallet-broadcast txs |
+| 2026-12-08 | `web/src/lib/wallet/adena.ts` | `confirmTransaction` polls the RPC `tx` endpoint by hash (bounded 45s/2s; committed/failed/pending), prefers the real deliver_tx `Error.value` realm message, `TxExecutionError`/`TxPendingError` exported | broadcast != executed success; no infinite loading |
+| 2026-12-08 | `web/src/lib/gno/tx.ts` | `submitRealmTx` throws on failed execution / unconfirmed within budget; resolves only on committed+executed | UI can never show success for a failed tx |
+| 2026-12-08 | `web/src/hooks/useMutations.ts` | useCreateEvent returns the REAL new event ID (pre/post `EventsByOrganizer` diff + field match); useReserve/useCheckIn verify Active/CheckedIn on-chain (bounded polling) before cache invalidation | immediate, verified UI updates |
+| 2026-12-08 | `web/src/features/create/CreateEventPage.tsx` | success screen with the realm QR immediately (Save/Share/Copy, event page link, create another), "Creating on-chain..." pending label | QR available without navigation |
+| 2026-12-08 | `web/src/components/app/QRDisplay.tsx` | Save PNG (named download), Share (navigator.share + copy fallback), Copy; render failure handled as state | organizer QR controls |
+| 2026-12-08 | `web/src/features/event/EventDetailPage.tsx` | "Confirming on-chain..." label while the reservation tx is pending (button already blocked dup submissions) | honest pending feedback |
+| 2026-12-08 | `web/src/features/event/ManageEventPage.tsx` | QR visible pre-activation with the right caption; rotation unchanged (verified live) | QR re-accessible |
+| 2026-12-08 | `web/src/lib/wallet/WalletProvider.tsx`, `useEvents.ts`, `useMutations.ts`, `EventPreview.tsx`, `ProfilePage.tsx`, `AppShell.tsx`, `config.ts` | demo mode REMOVED entirely: `src/lib/demo/` deleted, wallet-only context (no mode/setMode/isDemo/liveAvailable), single shared lazy import of the views layer, honest empty/error landing states, no profile mode toggle | owner instruction: no mocks |
+| 2026-12-08 | `web/src/lib/types.ts`, `format.ts` | `CreateEventInput` moved to types, `looksLikeAddress` moved to format | demo store deletion |
+| 2026-12-08 | tests: `txhash`, `adena` (+real captured shapes), `useMutations`, `CreateEventPage`, `EventDetailPage`, `ScanPage`, `QRDisplay`, `ManageEventPage` (new), `WalletProvider`/`config` (updated) | 62 -> 83 vitest: creation 6, reservation 4, QR/check-in 12, plus confirmation-layer and journey tests | the three fixes are pinned |
+| 2026-12-08 | `scripts/e2e/onyx-journey.mjs`, `onyx-rotation.mjs` (new) | real Onyx E2E verification scripts (env-provided key) - see the live verification block above | reproducible proof, no mocks |
 | 2026-12-05 | `r/turnup/gnomod.toml` | module `gno.land/r/turnup`, gno 0.9 | realm module init |
 | 2026-12-05 | `gnowork.toml` | workspace root | local import resolution for tests |
 | 2026-12-05 | `r/turnup/types.gno` | statuses, policies, Event/Reservation structs, address validation | core state model |
@@ -594,21 +627,10 @@ shared QR cannot prove physical presence.
    `cd web && npm run build && npm run test` (frontend) - both green.
 2. Product confirmation on the four interpretation items above (or keep
    them as the documented defaults).
-3. Security review - **complete** (docs/security.md, "Phase 5
-d   deployment-readiness review": 17/17 pass, no code changes required, no
-   approved financial behavior altered). **Deployment - complete.**
-   **Live-mode verification + E2E - complete** (see "Live-network E2E on
-   Onyx" above). The ONLY remaining step: the **owner deploys the
-   frontend to Vercel** (web/README.md "Vercel (production plan)";
-   Root Directory `web`, env var `VITE_REALM_PATH` = the deployed realm
-   path). Deployment facts verified on Onyx (2026-12-06):
-   gas price 1ugnot per 1000 gas, max block gas 3,000,000,000, addpkg
-   needs ~193M gas units (gas-wanted 250M works) and ~4.18 GNOT storage
-   fee; the local devnet rehearsal showed block time can lag wall clock
-   by several seconds - wait ≥15s past any on-chain deadline before
-   asserting it. gnokey notes: `--broadcast` prints a TX HASH even when
-   DeliverTx fails - success requires a non-empty hash AND no
-   "--= Error =--" in the output.
+3. Watch the live app after the Vercel deploy of the Phase 4.10 commit:
+   creation, reservation and the check-in QR journey are fixed and were
+   live-verified on Onyx (see "Live-network verification" above). If the
+   owner wants a fresh full-journey re-run: `TURNUP_ORG_KEY_FILE=<hex-key-file> node scripts/e2e/onyx-journey.mjs` from the repo root.
 4. Keep `handoff.md` updated with every change; the pre-commit hook
    enforces it.
 
@@ -649,10 +671,14 @@ d   deployment-readiness review": 17/17 pass, no code changes required, no
   - Phase 4.8 tip (`be169ac`, pushed 2026-12-08, verified on the
     remote): fix(web): Adena-only wallet connection, no demo fallback
     + Onyx realm env config
-  - Phase 4.9 tip (this commit; its remote hash is recorded at the
+  - Phase 4.9 tip (`70686d4`, pushed, was the remote tip before this
+    session's Phase 4.10): fix(web): live-by-default config + landing
+    reads the realm from Onyx
+  - Phase 4.10 tip (this commit; its remote hash is recorded at the
     next handoff update, same convention as `0ddf173`): fix(web):
-    live-by-default config + landing reads the realm from Onyx
-    (no more "realm not deployed yet" on the deployed site)
+    real transaction confirmation (poll deliver_tx by hash, no infinite
+    loading) + organizer check-in QR on the creation success screen +
+    demo mode fully removed (no mocks)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup - public.
   Everything through Phase 5 (`e285779`) was already on the remote;
@@ -662,3 +688,6 @@ d   deployment-readiness review": 17/17 pass, no code changes required, no
 - **Uncommitted changes:** none.
 - **Push status:** working. The post-commit hook auto-pushes to
   `origin`; `scripts/check-uncommitted.sh` verifies drift at any time.
+  The deployer key for the live E2E scripts is intentionally OUTSIDE the
+  repo (sandbox key file referenced via `TURNUP_ORG_KEY_FILE`); never
+  commit it.

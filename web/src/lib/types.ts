@@ -1,9 +1,8 @@
 /**
  * Frontend display models.
  *
- * These are populated EXCLUSIVELY from:
- *  - live mode: the realm's read-only views (`r/turnup/views.gno`), or
- *  - demo mode: the clearly-labeled demo dataset (`lib/demo/`).
+ * These are populated EXCLUSIVELY from the realm's read-only views
+ * (`r/turnup/views.gno`).
  *
  * No financial value is ever derived client-side; amounts and states shown
  * here mirror what the contract records.
@@ -56,4 +55,21 @@ export interface MyReservationInfo {
   offeredTo?: string;
   createdAt: number;
   checkedInAt?: number;
+}
+
+/** Form input for the create-event journey, mirrored into the CreateEvent realm call. */
+export interface CreateEventInput {
+  name: string;
+  description: string;
+  eventTime: number;
+  location: string;
+  onlineDetails: string;
+  depositUgnot: number;
+  capacity: number;
+  reservationCutoff: number;
+  checkInOpen: number;
+  endTime: number;
+  policy: PolicyValue;
+  beneficiary: string;
+  bondUgnot: number;
 }

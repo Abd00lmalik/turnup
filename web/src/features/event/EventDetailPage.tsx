@@ -394,7 +394,7 @@ export function EventDetailPage() {
                     toast({
                       tone: "success",
                       title: "Spot reserved",
-                      description: `${formatGnot(event.depositUgnot)} GNOT locked, refunded when you check in.`,
+                      description: "Confirmed on-chain. The deposit is refunded when you check in.",
                     });
                   },
                   onError: (e) => {
@@ -405,7 +405,9 @@ export function EventDetailPage() {
                 )
               }
             >
-              Lock {formatGnot(event.depositUgnot)} GNOT
+              {reserve.isPending
+                ? "Confirming on-chain…"
+                : `Lock ${formatGnot(event.depositUgnot)} GNOT`}
             </Button>
           </>
         }

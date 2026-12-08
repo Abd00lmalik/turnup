@@ -1,60 +1,51 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/lib/wallet/WalletProvider";
-import {
-  getDemoEvent,
-  getDemoEventQR,
-  getDemoEvents,
-  getDemoReservations,
-} from "@/lib/demo/store";
 import type { EventInfo, MyReservationInfo } from "@/lib/types";
 
 /**
- * Data hooks.
- *
- * Query functions branch on the app mode. In demo mode they resolve the
- * in-memory demo store; the live-mode realm read layer is wired in
- * Phase 4E behind the same signatures, so no consumer changes.
+ * Data hooks. Every read goes straight to the realm on Onyx via the
+ * RPC read layer (`@/lib/gno/views`); nothing is simulated or cached
+ * from any local dataset.
  */
 
+/**
+ * Single shared, lazily-started import of the realm read layer (one
+ * module instance for every hook; the import starts on first use and
+ * the in-flight promise is reused).
+ */
+let viewsPromise: Promise<typeof import("@/lib/gno/views")> | null = null;
+function views(): Promise<typeof import("@/lib/gno/views")> {
+  viewsPromise ??= import("@/lib/gno/views");
+  return viewsPromise;
+}
+
 export function useEvents() {
-  const { mode } = useApp();
   return useQuery<EventInfo[]>({
-    queryKey: ["events", mode],
-    queryFn: async () => {
-      if (mode === "demo") return getDemoEvents();
-      const { fetchEventsLive } = await import("@/lib/gno/views");
-      return fetchEventsLive();
-    },
-    staleTime: mode === "demo" ? 0 : 15_000,
+    queryKey: ["events"],
+    queryFn: async () => (await views()).fetchEventsLive(),
+    staleTime: 15_000,
   });
 }
 
 export function useEvent(eventId: number) {
-  const { mode } = useApp();
   return useQuery<EventInfo | undefined>({
-    queryKey: ["event", mode, eventId],
-    queryFn: async () => {
-      if (mode === "demo") return getDemoEvent(eventId);
-      const { fetchEventLive } = await import("@/lib/gno/views");
-      return fetchEventLive(eventId);
-    },
-    staleTime: mode === "demo" ? 0 : 15_000,
+    queryKey: ["event", eventId],
+    queryFn: async () => (await views()).fetchEventLive(eventId),
+    staleTime: 15_000,
   });
 }
 
 /** The connected wallet's reservations across all events. */
 export function useMyReservations() {
-  const { mode, wallet } = useApp();
+  const { wallet } = useApp();
   return useQuery<MyReservationInfo[]>({
-    queryKey: ["my-reservations", mode, wallet.address],
+    queryKey: ["my-reservations", wallet.address],
     queryFn: async () => {
       if (!wallet.address) return [];
-      if (mode === "demo") return getDemoReservations();
-      const { fetchMyReservationsLive } = await import("@/lib/gno/views");
-      return fetchMyReservationsLive(wallet.address);
+      return (await views()).fetchMyReservationsLive(wallet.address);
     },
     enabled: Boolean(wallet.address),
-    staleTime: mode === "demo" ? 0 : 15_000,
+    staleTime: 15_000,
   });
 }
 
@@ -87,38 +78,31 @@ export function useMySpots() {
 }
 
 /**
- * The event's shared check-in QR payload.
- * Demo: the demo store; live: the realm's public GetEventQR view.
+ * The event's shared check-in QR payload, as issued by the realm's
+ * public GetEventQR view.
  */
 export function useEventQR(eventId: number, enabled = true) {
-  const { mode } = useApp();
   return useQuery<string>({
-    queryKey: ["event-qr", mode, eventId],
-    queryFn: async () => {
-      if (mode === "demo") return getDemoEventQR(eventId);
-      const { fetchEventQRLive } = await import("@/lib/gno/views");
-      return fetchEventQRLive(eventId);
-    },
+    queryKey: ["event-qr", eventId],
+    queryFn: async () => (await views()).fetchEventQRLive(eventId),
     enabled,
-    staleTime: mode === "demo" ? 0 : 15_000,
+    staleTime: 15_000,
   });
 }
 
 /**
  * A reservation another holder offered TO the connected wallet
- * (the transfer-accept flow). Demo mode has no incoming offers.
+ * (the transfer-accept flow).
  */
 export function useIncomingOffer(eventId: number) {
-  const { mode, wallet } = useApp();
+  const { wallet } = useApp();
   return useQuery<string | null>({
-    queryKey: ["incoming-offer", mode, eventId, wallet.address],
+    queryKey: ["incoming-offer", eventId, wallet.address],
     queryFn: async () => {
       if (!wallet.address) return null;
-      if (mode === "demo") return null;
-      const { fetchIncomingOfferLive } = await import("@/lib/gno/views");
-      return fetchIncomingOfferLive(eventId, wallet.address);
+      return (await views()).fetchIncomingOfferLive(eventId, wallet.address);
     },
     enabled: Boolean(wallet.address),
-    staleTime: mode === "demo" ? 0 : 15_000,
+    staleTime: 15_000,
   });
 }

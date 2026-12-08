@@ -179,6 +179,17 @@ export async function fetchEventLive(eventId: number): Promise<EventInfo | undef
   }
 }
 
+/**
+ * The IDs of every event a wallet organized (EventsByOrganizer view),
+ * in creation order. Used to discover a just-created event after its
+ * transaction commits: diff against the pre-submission snapshot.
+ */
+export async function fetchOrganizerEventIdsLive(organizer: string): Promise<number[]> {
+  const addr = safeAddr(organizer);
+  const ids = await evalArray(`EventsByOrganizer(address("${addr}"))`);
+  return ids.map((v) => num(v, "organizer event id"));
+}
+
 /* ---- wallet reads ---- */
 
 /**

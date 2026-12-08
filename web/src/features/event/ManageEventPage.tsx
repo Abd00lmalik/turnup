@@ -33,7 +33,7 @@ export function ManageEventPage() {
   const id = Number(eventId);
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { wallet, isDemo } = useApp();
+  const { wallet } = useApp();
   const { data: event, isLoading } = useEvent(id);
   const qrQuery = useEventQR(id);
   const nowSec = useNow(1_000) / 1000;
@@ -93,7 +93,7 @@ export function ManageEventPage() {
   const live = event.status === EventStatus.CheckInActive;
   const ended = nowSec >= event.endTime;
   const inWindow = nowSec >= event.checkInOpen && !ended;
-  const qrPayload = isDemo ? (qrQuery.data ?? "") : (qrQuery.data ?? "");
+  const qrPayload = qrQuery.data ?? "";
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -161,21 +161,34 @@ export function ManageEventPage() {
             )}
           </div>
 
-          {live && qrPayload && (
+          {qrPayload && (
             <div className="flex flex-col items-center gap-2 rounded-xl bg-cream p-5">
               <QRDisplay
                 payload={qrPayload}
+                eventId={id}
                 size={200}
-                caption="Display this at the door or in the meeting room. Guests scan it with TurnUp."
+                caption={
+                  live
+                    ? "Display this at the door or in the meeting room. Guests scan it with TurnUp."
+                    : "Save or share this QR now. It becomes scannable for guests once check-in is active during the event window."
+                }
               />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setRotateOpen(true)}
-              >
-                Rotate secret (revoke this QR)
-              </Button>
+              {live && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setRotateOpen(true)}
+                >
+                  Rotate secret (revoke this QR)
+                </Button>
+              )}
             </div>
+          )}
+          {open && !inWindow && !qrPayload && (
+            <p className="text-[13px] leading-relaxed text-ink-muted">
+              The check-in QR is issued with the event; it can be viewed
+              once the realm returns it for this event.
+            </p>
           )}
         </Card>
       )}

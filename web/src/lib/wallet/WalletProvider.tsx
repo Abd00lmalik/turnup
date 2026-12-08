@@ -7,23 +7,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { LIVE_MODE_AVAILABLE } from "@/lib/config";
 
 /**
- * App mode:
- *  - "demo": labeled preview on the simulated dataset in `src/lib/demo/`.
- *    No blockchain interaction happens. It is a data preview only - it is
- *    NOT a wallet and never signs or submits anything.
- *  - "live": reads come from the realm via the Onyx RPC and writes are
- *    signed with the connected Adena wallet. Default whenever a realm path
- *    is configured (VITE_REALM_PATH).
+ * Wallet connection state. Reads come from the realm via the Onyx RPC
+ * and writes are signed with the connected Adena wallet.
  *
- * The wallet connection is real-only: Adena or nothing. There is no demo
- * wallet, no fallback, and no fabricated address - when Adena is missing the
- * app shows a clear message with an install link and stays disconnected.
+ * The wallet connection is real-only: Adena or nothing. There is no
+ * simulated wallet, no fallback, and no fabricated address - when Adena
+ * is missing the app shows a clear message with an install link and
+ * stays disconnected.
  */
-
-export type AppMode = "demo" | "live";
 
 export interface WalletState {
   status: "disconnected" | "connecting" | "connected";
@@ -36,9 +29,6 @@ export interface WalletState {
 }
 
 export interface AppContextApi {
-  mode: AppMode;
-  setMode: (mode: AppMode) => void;
-  liveAvailable: boolean;
   wallet: WalletState;
   /**
    * Connect the Adena browser wallet. Requests explicit approval from the
@@ -48,34 +38,15 @@ export interface AppContextApi {
    */
   connect: () => Promise<void>;
   disconnect: () => void;
-  /** True while the app runs on the simulated preview dataset. */
-  isDemo: boolean;
 }
 
 const AppContext = createContext<AppContextApi | null>(null);
-
-const MODE_STORAGE_KEY = "turnup.mode";
 
 /** How often the connected Adena account is re-read (account changes). */
 export const ACCOUNT_POLL_MS = 8_000;
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<AppMode>(() => {
-    /* Explicit demo choice is respected; otherwise the app runs live
-       whenever the realm path is configured. */
-    const stored = localStorage.getItem(MODE_STORAGE_KEY);
-    if (stored === "demo") return "demo";
-    return LIVE_MODE_AVAILABLE ? "live" : "demo";
-  });
   const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
-
-  const setMode = useCallback((next: AppMode) => {
-    if (next === "live" && !LIVE_MODE_AVAILABLE) return;
-    setModeState(next);
-    localStorage.setItem(MODE_STORAGE_KEY, next);
-    /* Mode switch invalidates the wallet session - reconnect explicitly. */
-    setWallet({ status: "disconnected" });
-  }, []);
 
   /**
    * Connect the real Adena wallet: extension check -> explicit approval
@@ -118,10 +89,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWallet({ status: "disconnected" });
   }, []);
 
-  /* Reflect the mode on <html> so any surface can label demo data. */
+  /* Reflect live mode on <html>. */
   useEffect(() => {
-    document.documentElement.dataset.mode = mode;
-  }, [mode]);
+    document.documentElement.dataset.mode = "live";
+  }, []);
 
   /**
    * Account changes in Adena (switched account, locked wallet, removed
@@ -194,15 +165,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextApi>(
     () => ({
-      mode,
-      setMode,
-      liveAvailable: LIVE_MODE_AVAILABLE,
       wallet,
       connect,
       disconnect,
-      isDemo: mode === "demo",
     }),
-    [mode, setMode, wallet, connect, disconnect],
+    [wallet, connect, disconnect],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -216,9 +183,4 @@ export function useApp(): AppContextApi {
 
 export function useWallet(): WalletState {
   return useApp().wallet;
-}
-
-export function useMode(): { mode: AppMode; isDemo: boolean } {
-  const { mode, isDemo } = useApp();
-  return { mode, isDemo };
 }

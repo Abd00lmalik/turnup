@@ -17,9 +17,8 @@ import { parseCheckInPayload } from "@/lib/gno/qr";
  * (turnup://checkin/<eventID>/<secret>) with the device camera via jsQR;
  * decoding is fully local. Manual entry is always available as a fallback.
  *
- * The payload alone proves nothing: the realm (or, in demo mode, the demo
- * store with the same rules) independently verifies the reservation and the
- * check-in window.
+ * The payload alone proves nothing: the realm independently verifies the
+ * reservation and the check-in window.
  */
 
 export function ScanPage() {

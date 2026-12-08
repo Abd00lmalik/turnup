@@ -1,8 +1,6 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { LogoLockup, LogoMark } from "@/design/Logo";
-import { Badge } from "@/components/ui/Badge";
 import { WalletButton } from "@/components/app/WalletButton";
-import { useApp } from "@/lib/wallet/WalletProvider";
 import { useMyReservations } from "@/hooks/useEvents";
 import { ReservationState } from "@/lib/gno/constants";
 import { cn } from "@/lib/cn";
@@ -79,7 +77,6 @@ interface NavItem {
  * guest and an organizer.
  */
 export function AppShell() {
-  const { isDemo } = useApp();
   const location = useLocation();
   const reservations = useMyReservations();
   const activeCount =
@@ -131,7 +128,6 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
-            {isDemo && <Badge tone="warning">Demo</Badge>}
             <WalletButton />
           </div>
         </nav>

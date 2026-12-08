@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { useApp } from "@/lib/wallet/WalletProvider";
+import { QRDisplay } from "@/components/app/QRDisplay";
+import { useEventQR } from "@/hooks/useEvents";
 import { useCreateEvent, looksLikeAddress } from "@/hooks/useMutations";
 import { Policy, type PolicyValue } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
@@ -27,6 +29,12 @@ function unixToLocalInput(sec: number): string {
 
 type Step = 1 | 2 | 3;
 
+/** What a successfully created event looks like to the success screen. */
+interface CreatedEvent {
+  id: number;
+  name: string;
+}
+
 /** Create event - three steps, validated against the realm's creation guards. */
 export function CreateEventPage() {
   const navigate = useNavigate();
@@ -36,11 +44,33 @@ export function CreateEventPage() {
 
   const tNow = Math.floor(Date.now() / 1000);
   const [step, setStep] = useState<Step>(1);
+  /* Once the on-chain creation is confirmed, the form is replaced by the
+     success screen with the organizer's check-in QR - no navigation
+     needed to reach it. */
+  const [created, setCreated] = useState<CreatedEvent | null>(null);
+  const qrQuery = useEventQR(created?.id ?? 0, Boolean(created));
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [onlineDetails, setOnlineDetails] = useState("");
+
+  const resetForm = () => {
+    setName("");
+    setDescription("");
+    setLocation("");
+    setOnlineDetails("");
+    const t = Math.floor(Date.now() / 1000);
+    setEventTime(unixToLocalInput(t + 86_400 * 7));
+    setReservationCutoff(unixToLocalInput(t + 86_400 * 5));
+    setCheckInOpen(unixToLocalInput(t + 86_400 * 7 - 3_600));
+    setEndTime(unixToLocalInput(t + 86_400 * 7 + 4 * 3_600));
+    setDepositGnot("5");
+    setCapacity("20");
+    setPolicy(Policy.Attendees);
+    setBeneficiary("");
+    setBondGnot("0");
+  };
 
   const [eventTime, setEventTime] = useState(unixToLocalInput(tNow + 86_400 * 7));
   const [reservationCutoff, setReservationCutoff] = useState(
@@ -131,14 +161,14 @@ export function CreateEventPage() {
       },
       {
         onSuccess: (newId) => {
+          /* The mutation only resolves once the transaction committed and
+             the event is discoverable on-chain, so this is a real ID. */
+          setCreated({ id: newId, name: name.trim() });
           toast({
             tone: "success",
             title: "Event created",
-            description: "Share it: the first reservation locks the financial parameters.",
+            description: "Confirmed on-chain. The check-in QR is ready below.",
           });
-          /* Live mode: the realm call does not return the new ID through the
-             wallet flow; land on the organizer dashboard. */
-          navigate(newId > 0 ? `/app/events/${newId}` : "/app/dashboard");
         },
         onError: (e) =>
           toast({
@@ -148,6 +178,88 @@ export function CreateEventPage() {
           }),
       },
     );
+
+  if (created) {
+    /* ---- creation success screen: QR immediately, no navigation ---- */
+    return (
+      <div className="mx-auto max-w-2xl space-y-6 pb-24 sm:pb-0">
+        <Card className="space-y-5 p-6">
+          <div className="flex items-start gap-3">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-strong"
+              aria-hidden="true"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20">
+                <path
+                  d="M4.5 10.5l3.5 3.5 7.5-8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold uppercase tracking-wider text-success-strong">
+                Event confirmed on-chain
+              </p>
+              <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">
+                {created.name}
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                This is your organizer check-in QR. Save it or share it with
+                attendees - they scan it at the event to check in and get
+                their deposit back.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-center gap-1 rounded-xl bg-cream p-5">
+            {qrQuery.data ? (
+              <QRDisplay
+                payload={qrQuery.data}
+                eventId={created.id}
+                size={200}
+                caption="Organizer check-in QR - one shared code for every reservation holder."
+              />
+            ) : qrQuery.isError ? (
+              <p className="py-8 text-center text-[13px] text-ink-muted">
+                The check-in code could not be loaded here. Find it on the
+                event's manage page.
+              </p>
+            ) : (
+              <p className="py-8 text-[13px] text-ink-muted">Loading check-in QR…</p>
+            )}
+            <p className="mt-1 max-w-xs text-center text-[12px] leading-relaxed text-ink-muted">
+              The QR activates for guests once you start check-in from the
+              manage page during the event window.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              className="flex-1"
+              onClick={() => navigate(`/app/events/${created.id}`)}
+            >
+              View event page
+            </Button>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => {
+                setCreated(null);
+                resetForm();
+                setStep(1);
+              }}
+            >
+              Create another
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   const stepTabs = (
     <ol className="flex items-center gap-2" aria-label="Progress">
@@ -398,8 +510,13 @@ export function CreateEventPage() {
         {step < 3 ? (
           <Button onClick={() => setStep((s) => ((s + 1) as Step))}>Continue</Button>
         ) : (
-          <Button size="lg" loading={create.isPending} disabled={!valid} onClick={submit}>
-            Create event
+          <Button
+            size="lg"
+            loading={create.isPending}
+            disabled={!valid}
+            onClick={submit}
+          >
+            {create.isPending ? "Creating on-chain…" : "Create event"}
           </Button>
         )}
       </div>

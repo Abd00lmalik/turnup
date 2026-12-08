@@ -4,21 +4,55 @@
  * are computed here; amounts come from realm reads (event.depositUgnot).
  */
 
-import { adenaCallRealm, confirmTransaction, type RealmCall } from "@/lib/wallet/adena";
+import {
+  adenaCallRealm,
+  confirmTransaction,
+  TxExecutionError,
+  TxPendingError,
+  type RealmCall,
+} from "@/lib/wallet/adena";
 
 export type { RealmCall };
 
 export interface TxResult {
-  /** Included in a block (or hash unknown but wallet submitted). */
+  /** Included in a committed block AND executed successfully. */
   confirmed: boolean;
   hash: string;
+  /** Inclusion height (0 when unknown). */
+  height: number;
 }
 
-/** Execute + (best-effort) confirm a realm call. */
+/**
+ * Execute + confirm a realm call.
+ *
+ * Wallet approval and broadcast are NOT proof of execution: the wallet
+ * merely signed and relayed the transaction. This waits until the
+ * transaction is committed in a block and checks its execution result:
+ *  - committed + executed  -> resolves with {confirmed: true}
+ *  - committed + failed    -> throws TxExecutionError (realm panic message)
+ *  - not observed in time  -> throws TxPendingError (may still land;
+ *                             callers must not claim success)
+ * A rejection inside the wallet propagates as AdenaError.
+ */
 export async function submitRealmTx(call: RealmCall): Promise<TxResult> {
   const hash = await adenaCallRealm(call);
-  const confirmed = hash ? await confirmTransaction(hash) : false;
-  return { confirmed, hash };
+  if (!hash) {
+    throw new TxPendingError(
+      "The wallet submitted the transaction but returned no hash to watch. " +
+        "Check the event again in a moment.",
+    );
+  }
+  const outcome = await confirmTransaction(hash);
+  if (outcome.status === "failed") {
+    throw new TxExecutionError(outcome.message);
+  }
+  if (outcome.status === "pending") {
+    throw new TxPendingError(
+      "The transaction is still confirming on-chain. It may take a moment - " +
+        "check again shortly.",
+    );
+  }
+  return { confirmed: true, hash, height: outcome.height };
 }
 
 /* ---- callers (argument strings mirror the Gno signatures) ---- */

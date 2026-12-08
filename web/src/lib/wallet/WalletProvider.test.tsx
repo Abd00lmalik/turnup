@@ -10,13 +10,12 @@ import {
 /**
  * The wallet connection is Adena-only:
  *  - when Adena is unavailable the app NEVER connects anything in its
- *    place (no demo wallet, no fabricated address) and reports a clear
+ *    place (no simulated wallet, no fabricated address) and reports a clear
  *    install message;
  *  - when Adena is present the connection uses the actual account after
  *    the explicit approval prompt;
  *  - rejected prompts, locked wallets, missing accounts, network
- *    mismatches and account changes are all handled;
- *  - the simulated preview dataset stays a data preview, never a wallet.
+ *    mismatches and account changes are all handled.
  *
  * `window.adena` is mocked at the exact documented injection surface the
  * adapter reads (`AddEstablish` / `GetAccount`).
@@ -94,7 +93,7 @@ function renderProvider(provider = AppProvider) {
 
 /* --------------------------------------------------------------- */
 
-describe("wallet connection (Adena only, never a demo fallback)", () => {
+describe("wallet connection (Adena only, never a simulated fallback)", () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
@@ -109,15 +108,10 @@ describe("wallet connection (Adena only, never a demo fallback)", () => {
     vi.resetModules();
   });
 
-  it("never connects a demo wallet when Adena is unavailable - stays disconnected with an install message", async () => {
-    /* No window.adena injected, while the app runs on preview data -
-       exactly where the old code silently fell back to a demo wallet.
-       Preview mode is forced explicitly (it is the user's choice), not
-       derived from a missing realm path: the realm is deployed and live
-       is the default now. */
-    localStorage.setItem("turnup.mode", "demo");
+  it("never connects anything in Adena's place when the extension is unavailable - stays disconnected with an install message", async () => {
+    /* No window.adena injected: the app must not connect any wallet
+       substitute and must say what is missing. */
     renderProvider();
-    expect(api.isDemo).toBe(true);
 
     await act(async () => {
       await api.connect();
@@ -313,57 +307,5 @@ describe("account change handling while connected", () => {
     expect(api.wallet.status).toBe("connected");
     expect(api.wallet.address).toBe(ADDR_A);
     expect(api.wallet.error).toBeUndefined();
-  });
-});
-
-describe("app mode default", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-    removeAdena();
-  });
-
-  afterEach(() => {
-    removeAdena();
-    vi.resetModules();
-    vi.unstubAllEnvs();
-  });
-
-  it("defaults to live mode when the realm path is configured", async () => {
-    vi.resetModules();
-    vi.stubEnv("VITE_REALM_PATH", "gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup");
-    const mod = await import("@/lib/wallet/WalletProvider");
-
-    function ModeProbe() {
-      api = mod.useApp();
-      return null;
-    }
-    render(
-      <mod.AppProvider>
-        <ModeProbe />
-      </mod.AppProvider>,
-    );
-
-    expect(api.mode).toBe("live");
-    expect(api.liveAvailable).toBe(true);
-  });
-
-  it("respects an explicitly stored preview choice", async () => {
-    vi.resetModules();
-    vi.stubEnv("VITE_REALM_PATH", "gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup");
-    localStorage.setItem("turnup.mode", "demo");
-    const mod = await import("@/lib/wallet/WalletProvider");
-
-    function ModeProbe() {
-      api = mod.useApp();
-      return null;
-    }
-    render(
-      <mod.AppProvider>
-        <ModeProbe />
-      </mod.AppProvider>,
-    );
-
-    expect(api.mode).toBe("demo");
   });
 });

@@ -11,6 +11,7 @@
  */
 
 import { CHAIN_ID, REALM_PATH } from "@/lib/config";
+import { normalizeTxHash, parseRealmFailureLog } from "@/lib/gno/txhash";
 
 export interface AdenaAccount {
   address: string;
@@ -273,22 +274,118 @@ export async function adenaCallRealm(call: RealmCall): Promise<string> {
   return extractHash(res.data);
 }
 
+/* ------------------------------------------------------------------ */
+/* Transaction confirmation                                            */
+/* ------------------------------------------------------------------ */
+
+/** Structural shape of the tm2 provider's TxResult (subset we read). */
+interface RpcTxResult {
+  height: string;
+  tx_result?: {
+    ResponseBase?: {
+      /**
+       * Real Onyx shape for failed execution:
+       * { "@type": "/abci.StringError", value: "turnup: …panic message…" }
+       */
+      Error?: { value?: string; [key: string]: string | undefined } | null;
+      Log?: string;
+    };
+  };
+}
+
+/** The clean realm message inside deliver_tx's Error object, when present. */
+function deliverTxErrorValue(
+  err: { value?: unknown } | null | undefined,
+): string | null {
+  if (!err || typeof err !== "object") return null;
+  const v = err.value;
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/** Outcome of watching a submitted transaction. */
+export type TxOutcome =
+  | { status: "committed"; height: number }
+  | { status: "failed"; message: string }
+  | { status: "pending" };
+
+/** The transaction was included in a block but execution FAILED. */
+export class TxExecutionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TxExecutionError";
+  }
+}
+
 /**
- * Wait for a submitted transaction to be included in a block.
- * Returns true when included; false on timeout (the tx may still land;
- * the UI must not claim success in that case).
+ * The transaction was submitted but not observed as included within the
+ * confirmation budget. It may still land; the UI must say so honestly
+ * and must never claim success or definite failure.
+ */
+export class TxPendingError extends Error {
+  constructor(message = "Still confirming on-chain. Check again in a moment.") {
+    super(message);
+    this.name = "TxPendingError";
+  }
+}
+
+export const TX_CONFIRM_TIMEOUT_MS = 45_000;
+export const TX_CONFIRM_INTERVAL_MS = 2_000;
+
+/**
+ * Wait until a wallet-submitted transaction is actually included in a
+ * committed block, and check its execution result.
+ *
+ * The tm2 SDK's `waitForTransaction` scans blocks *forward* from the
+ * current height, so a transaction Adena already broadcast (and which is
+ * often already included by the time DoContract resolves) is missed and
+ * reported as a timeout. Polling the RPC `tx` endpoint by hash instead
+ * has no such race: it returns the transaction exactly once it is
+ * committed, with the deliver_tx result we still need to check - a
+ * "tx not found" error simply means "not included yet", which we retry
+ * inside the bounded budget below.
+ *
+ * - committed: included AND executed successfully (deliver_tx ok)
+ * - failed:    included but the realm rejected it (panic -> message)
+ * - pending:  not observed within the budget (may still land)
  */
 export async function confirmTransaction(
   hash: string,
-  timeoutMs = 30_000,
-): Promise<boolean> {
-  if (!hash) return false;
+  opts: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<TxOutcome> {
+  const hexHash = normalizeTxHash(hash);
+  if (!hexHash) return { status: "pending" };
+
+  const timeoutMs = opts.timeoutMs ?? TX_CONFIRM_TIMEOUT_MS;
+  const intervalMs = opts.intervalMs ?? TX_CONFIRM_INTERVAL_MS;
+  const deadline = Date.now() + timeoutMs;
+
   const { getGnoProvider } = await import("@/lib/gno/client");
-  try {
-    const provider = await getGnoProvider();
-    await provider.waitForTransaction(hash, undefined, timeoutMs);
-    return true;
-  } catch {
-    return false;
+  const provider = await getGnoProvider();
+
+  for (;;) {
+    let tx: RpcTxResult | null = null;
+    try {
+      tx = (await provider.getTransaction(hexHash)) as unknown as RpcTxResult;
+    } catch {
+      /* "Could not find tx result for hash ..." or a transient network
+         error: the transaction is not committed/visible yet - retry. */
+      tx = null;
+    }
+
+    if (tx) {
+      const base = tx.tx_result?.ResponseBase;
+      const log = base?.Log ?? "";
+      const failed = base?.Error != null || /success:false/.test(log);
+      if (failed) {
+        /* Real Onyx responses carry the realm panic verbatim inside the
+           deliver_tx Error object; the log is the fallback. */
+        const message = deliverTxErrorValue(base?.Error) ?? parseRealmFailureLog(log);
+        return { status: "failed", message };
+      }
+      return { status: "committed", height: Number(tx.height) || 0 };
+    }
+
+    if (Date.now() >= deadline) return { status: "pending" };
+    await new Promise((r) => setTimeout(r, intervalMs));
   }
 }

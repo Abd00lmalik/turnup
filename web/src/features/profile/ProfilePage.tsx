@@ -1,16 +1,15 @@
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
-import { CHAIN_ID, GNO_RPC_URL, LIVE_MODE_AVAILABLE, REALM_PATH } from "@/lib/config";
+import { CHAIN_ID, GNO_RPC_URL, REALM_PATH } from "@/lib/config";
 import { copyText, formatGnot } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
-/** Profile - wallet, network, mode and about. */
+/** Profile - wallet, network and about. */
 export function ProfilePage() {
-  const { wallet, disconnect, setMode, liveAvailable, isDemo } = useApp();
+  const { wallet, disconnect } = useApp();
   const { toast } = useToast();
   const { openDialog, connectDialog } = useConnectWallet();
   const balance = wallet.balanceUgnot;
@@ -22,7 +21,7 @@ export function ProfilePage() {
           Profile
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Wallet, network and app settings.
+          Wallet and network.
         </p>
       </div>
 
@@ -82,51 +81,6 @@ export function ProfilePage() {
         )}
       </Card>
 
-      {/* ---- mode card: live data vs labeled preview ---- */}
-      <Card className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-ink">App mode</h2>
-            <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">
-              {isDemo
-                ? "Preview: the data shown is simulated locally. This is a read-only preview of the interface - no wallet, no blockchain, nothing real."
-                : "Live: events, deposits and actions come from the realm via Onyx."}
-            </p>
-          </div>
-          <Badge tone={isDemo ? "warning" : "success"} dot>
-            {isDemo ? "Preview (simulated)" : "Live chain"}
-          </Badge>
-        </div>
-        <div className="mt-4 flex gap-2">
-          <Button
-            size="sm"
-            variant={isDemo ? "primary" : "secondary"}
-            onClick={() => setMode("demo")}
-          >
-            Preview
-          </Button>
-          <Button
-            size="sm"
-            variant={!isDemo ? "primary" : "secondary"}
-            disabled={!liveAvailable}
-            onClick={() => setMode("live")}
-            title={
-              liveAvailable
-                ? "Read events from the realm"
-                : "A deployed realm path (VITE_REALM_PATH) is required first"
-            }
-          >
-            Live
-          </Button>
-        </div>
-        {!LIVE_MODE_AVAILABLE && (
-          <p className="mt-3 text-[12px] leading-relaxed text-ink-muted">
-            Live mode unlocks once the realm is deployed and its path is
-            configured (VITE_REALM_PATH).
-          </p>
-        )}
-      </Card>
-
       {/* ---- network card ---- */}
       <Card className="p-5">
         <h2 className="font-display text-base font-bold text-ink">Network</h2>
@@ -145,12 +99,10 @@ export function ProfilePage() {
               {wallet.status === "connected" ? "Adena" : "-"}
             </dd>
           </div>
-          {!isDemo && (
-            <div className="flex justify-between gap-4">
-              <dt className="text-ink-muted">Realm</dt>
-              <dd className="num truncate font-semibold text-ink">{REALM_PATH}</dd>
-            </div>
-          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">Realm</dt>
+            <dd className="num truncate font-semibold text-ink">{REALM_PATH}</dd>
+          </div>
         </dl>
       </Card>
 

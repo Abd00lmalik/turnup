@@ -4,42 +4,26 @@ import { Badge } from "@/components/ui/Badge";
 import { Reveal } from "@/components/landing/Reveal";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { useEvents } from "@/hooks/useEvents";
-import { useApp } from "@/lib/wallet/WalletProvider";
-import { DEMO_EVENTS } from "@/lib/demo/events";
 import { EventStatus } from "@/lib/gno/constants";
-import type { EventInfo } from "@/lib/types";
 
 /**
- * Event preview - what is actually happening on TurnUp.
- *
- * In live mode the current events are read straight from the realm on
- * Onyx (badge: "Live · Onyx testnet"). The simulated dataset is shown
- * only while the app runs in preview mode, or when the chain cannot be
- * reached, and it is always labeled as a simulated preview - never as
- * live data.
+ * Event preview - what is actually happening on TurnUp, read straight
+ * from the realm on Onyx. No simulated fallback exists: while loading
+ * skeletons are shown, and if the chain cannot be reached or nothing is
+ * scheduled yet, that is stated honestly.
  */
 export function EventPreview() {
   const navigate = useNavigate();
-  const { mode } = useApp();
   const events = useEvents();
-  const live = mode === "live";
 
   /* Joinable events first (open or check-in active), newest first; fall
      back to the most recent events whatever their state. */
-  const liveData = live ? (events.data ?? []) : [];
-  const joinable = liveData.filter(
+  const data = events.data ?? [];
+  const joinable = data.filter(
     (e) =>
       e.status === EventStatus.Open || e.status === EventStatus.CheckInActive,
   );
-  const liveSelection = (joinable.length ? joinable : liveData)
-    .slice(-3)
-    .reverse();
-
-  const chainUnreachable = live && !!events.error;
-  const showPreview = liveSelection.length === 0 || chainUnreachable;
-  const selection: EventInfo[] = showPreview
-    ? DEMO_EVENTS.filter((e) => e.status === EventStatus.Open).slice(0, 3)
-    : liveSelection;
+  const selection = (joinable.length ? joinable : data).slice(-3).reverse();
 
   return (
     <section className="bg-surface">
@@ -49,38 +33,41 @@ export function EventPreview() {
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               What's on TurnUp
             </h2>
-            {showPreview ? (
-              <Badge tone="warning">Preview (simulated)</Badge>
-            ) : (
-              <Badge tone="success" dot>
-                Live · Onyx testnet
-              </Badge>
-            )}
+            <Badge tone="success" dot>
+              Live · Onyx testnet
+            </Badge>
           </div>
           <p className="mt-3 max-w-xl text-ink-muted">
             Meetups, classes, game nights: anything where showing up is the
             hard part.
           </p>
-          {chainUnreachable && (
+          {events.error && (
             <p role="status" className="mt-2 text-[13px] text-ink-muted">
-              Onyx is unreachable right now - showing a simulated preview
-              instead. Retry in a moment.
+              Onyx is unreachable right now - the events cannot be loaded.
+              Retry in a moment.
             </p>
           )}
         </Reveal>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {live && events.isLoading ? (
+          {events.isLoading ? (
             <>
               <SkeletonCard />
               <SkeletonCard />
               <SkeletonCard />
             </>
-          ) : (
+          ) : selection.length > 0 ? (
             selection.map((e, i) => (
               <Reveal key={e.id} delay={i * 100} className="h-full">
                 <EventCard event={e} className="h-full" />
               </Reveal>
             ))
+          ) : (
+            !events.error && (
+              <p className="col-span-full rounded-2xl border border-dashed border-border p-8 text-center text-sm text-ink-muted">
+                No events are scheduled on the chain yet. Be the first to
+                host one.
+              </p>
+            )
           )}
         </div>
         <Reveal delay={200}>

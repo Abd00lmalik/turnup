@@ -106,3 +106,8 @@ export async function copyText(text: string): Promise<boolean> {
     }
   }
 }
+
+/** Structural check for a g1… bech32 Gno address (full validation is on-chain). */
+export function looksLikeAddress(a: string): boolean {
+  return /^g1[a-z0-9]{38}$/.test(a);
+}
