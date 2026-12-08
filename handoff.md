@@ -32,6 +32,23 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   Onyx realm in the env docs (live mode now the default when configured).
   Verified this session on the real working tree (not from a prior
   summary): 59/59 vitest, `tsc -b` clean, `vite build` clean.
+- **Phase 4.9 (live-by-default config + landing on chain data) -
+  complete, same session:** the production build previously required
+  `VITE_REALM_PATH` to be set in the host (Vercel had it unset, so the
+  live site showed the preview-mode landing with a "realm not deployed
+  yet" badge). Now every config value carries its working default in
+  code (`REALM_PATH` defaults to the deployed Onyx realm, RPC/chain are
+  already defaulted), so a bare Vercel project with zero env vars runs
+  on live data; only an explicitly empty `VITE_REALM_PATH` forces the
+  labeled preview. The landing "What's on TurnUp" section now reads
+  the realm's current events straight from Onyx (badge: "Live · Onyx
+  testnet"; loading skeletons; if the chain is unreachable the clearly
+  labeled simulated preview is shown with an explanatory note) instead
+  of always rendering the demo dataset with a "realm not deployed
+  yet" badge. Verified with a real browser against the production
+  build served locally: landing shows the real Onyx events, badge
+  "Live · Onyx testnet", zero console errors; 62/62 vitest (3 new
+  config-default tests), `tsc -b` clean, `vite build` clean.
 
 ## Current status
 
@@ -436,6 +453,26 @@ Phase 4.8 pinning the Adena-only contract |
 (`gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup`);
 README mode table updated (Live default, Preview explicit) | Phase 4.8
 correct Vercel env configuration |
+| 2026-12-08 | `web/src/lib/config.ts` | `REALM_PATH` now defaults
+in code to the deployed Onyx realm (env var overrides; explicit empty
+forces preview) - a build with zero env vars runs live by default |
+Phase 4.9: live Vercel site previously fell into preview mode with a
+"realm not deployed yet" badge because no env vars were set |
+| 2026-12-08 | `web/src/features/landing/sections/EventPreview.tsx` |
+landing "What's on TurnUp" now reads the realm's current events from
+Onyx (joinable first, newest first; "Live · Onyx testnet" badge;
+SkeletonCard loaders; on chain error shows the labeled simulated
+preview with an explanatory note) - the unconditional "Demo data ·
+realm not deployed yet" badge is gone | Phase 4.9 honest live
+landing |
+| 2026-12-08 | `web/src/lib/config.test.ts` | new, 3 tests: default
+with no env resolves to the deployed realm + Onyx RPC + `onyx-1`;
+explicit empty `VITE_REALM_PATH` forces preview; custom value
+overrides | Phase 4.9 pinning live-by-default |
+| 2026-12-08 | `web/src/lib/wallet/WalletProvider.test.tsx` | the
+no-silent-demo-wallet test now forces preview mode explicitly via
+`localStorage` instead of relying on the old empty-realm default |
+Phase 4.9 decouple test from config default |
 
 ## Architecture
 
@@ -609,10 +646,13 @@ d   deployment-readiness review": 17/17 pass, no code changes required, no
     (Phase 4.7; found NOT on the remote despite an earlier claim - it
     had never left the sandbox; pushed to origin/main in this session
     together with Phase 4.8)
-  - Phase 4.8 tip (this commit; its remote hash is recorded at the
+  - Phase 4.8 tip (`be169ac`, pushed 2026-12-08, verified on the
+    remote): fix(web): Adena-only wallet connection, no demo fallback
+    + Onyx realm env config
+  - Phase 4.9 tip (this commit; its remote hash is recorded at the
     next handoff update, same convention as `0ddf173`): fix(web):
-    Adena-only wallet connection, no demo fallback + Onyx realm env
-    config
+    live-by-default config + landing reads the realm from Onyx
+    (no more "realm not deployed yet" on the deployed site)
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup - public.
   Everything through Phase 5 (`e285779`) was already on the remote;

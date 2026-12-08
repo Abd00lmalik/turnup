@@ -17,7 +17,7 @@ cd web
 npm install
 npm run dev          # http://localhost:5173
 npm run build        # typecheck + production build
-npm run test         # 59 unit tests (vitest)
+npm run test         # 62 unit tests (vitest)
 npm run preview      # serve the production build
 node scripts/check-contrast.mjs   # WCAG AA token verification
 ```
@@ -28,7 +28,7 @@ The app runs in one of two modes, always visible in the UI:
 
 | Mode | Data | Wallet | When |
 |---|---|---|---|
-| **Live** (default) | Realm state via the Onyx RPC | Adena extension | `VITE_REALM_PATH` is set (the realm is deployed on Onyx) |
+| **Live** (default) | Realm state via the Onyx RPC | Adena extension | Default: the deployed realm path is baked into the code. An explicitly empty `VITE_REALM_PATH` is the only way out |
 | **Preview** | Simulated events/reservations in `src/lib/demo/` ("Preview (simulated)" badge) | None - it is a data preview, never a wallet | Explicitly selected in Profile -> App mode |
 
 The wallet connection is **Adena-only**: the app detects the extension,
@@ -43,8 +43,9 @@ Configuration lives in `.env` (see `.env.example`):
 
 - `VITE_GNO_RPC_URL` - read-only RPC (default: Onyx `onyx-1`)
 - `VITE_CHAIN_ID` - chain the wallet must be on (default `onyx-1`)
-- `VITE_REALM_PATH` - deployed realm path (set to the deployed TurnUp
-  realm); empty ⇒ simulated preview
+- `VITE_REALM_PATH` - deployed realm path; defaults to the deployed
+  TurnUp realm on Onyx (built into the code), explicitly empty forces
+  the simulated preview
 
 ## Architecture
 
@@ -124,13 +125,15 @@ needs URL rewriting for deep links (all routes serve `index.html`).
 
 | Variable | Required | Live mode | Description | Example |
 |---|---|---|---|---|
-| `VITE_REALM_PATH` | Recommended | **Yes** | Deployed TurnUp realm path. Set to the deployed realm to run on live data with Adena signing; empty keeps the app in the clearly-labeled simulated preview. | `gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup` |
+| `VITE_REALM_PATH` | No | **Yes** | Deployed TurnUp realm path. **Defaults to the deployed Onyx realm baked into the code**, so the app runs on live data with no configuration at all. Set it to an explicit empty value to force the clearly-labeled simulated preview. | `gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup` |
 | `VITE_GNO_RPC_URL` | No | Optional | Read-only Gno RPC endpoint for all on-chain queries. Defaults to the Onyx testnet RPC. | `https://rpc.onyx.testnets.gno.land:443` |
 | `VITE_CHAIN_ID` | No | Optional | Chain the connected wallet is expected to be on. Defaults to `onyx-1`. | `onyx-1` |
 
 All three are compile-time constants (Vite inlines `VITE_*` at build
-time), so changing them requires a redeploy. With `VITE_REALM_PATH` unset
-the app still builds and runs in the labeled preview mode.
+time), so changing them requires a redeploy. Every value carries a
+working built-in default: **a bare Vercel project with zero environment
+variables runs on live Onyx data**. Only an explicitly empty
+`VITE_REALM_PATH` opts into the labeled preview mode.
 
 ### Deploying on Vercel
 
@@ -138,7 +141,9 @@ the app still builds and runs in the labeled preview mode.
 2. **Root Directory: `web`** (Settings → General). Vercel then picks up
    the Vite framework preset automatically; Build Command
    `npm run build`, Output Directory `dist`.
-3. Add the environment variables above under Settings → Environment
+3. Environment variables are **optional**: the three production values
+   are baked into the code as defaults, so even a bare project runs
+   live. To pin them explicitly anyway, add under Settings → Environment
    Variables for **Production** (and Preview if preview deployments
    should behave like production):
 

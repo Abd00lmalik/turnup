@@ -110,8 +110,12 @@ describe("wallet connection (Adena only, never a demo fallback)", () => {
   });
 
   it("never connects a demo wallet when Adena is unavailable - stays disconnected with an install message", async () => {
-    /* No window.adena injected. The app may be running on preview data
-       (the old code silently fell back to a demo wallet exactly here). */
+    /* No window.adena injected, while the app runs on preview data -
+       exactly where the old code silently fell back to a demo wallet.
+       Preview mode is forced explicitly (it is the user's choice), not
+       derived from a missing realm path: the realm is deployed and live
+       is the default now. */
+    localStorage.setItem("turnup.mode", "demo");
     renderProvider();
     expect(api.isDemo).toBe(true);
 

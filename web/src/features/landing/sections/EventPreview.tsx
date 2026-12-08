@@ -2,17 +2,44 @@ import { useNavigate } from "react-router-dom";
 import { EventCard } from "@/components/app/EventCard";
 import { Badge } from "@/components/ui/Badge";
 import { Reveal } from "@/components/landing/Reveal";
+import { SkeletonCard } from "@/components/ui/Skeleton";
+import { useEvents } from "@/hooks/useEvents";
+import { useApp } from "@/lib/wallet/WalletProvider";
 import { DEMO_EVENTS } from "@/lib/demo/events";
+import { EventStatus } from "@/lib/gno/constants";
+import type { EventInfo } from "@/lib/types";
 
 /**
- * Event preview - shows what events look like on TurnUp.
+ * Event preview - what is actually happening on TurnUp.
  *
- * NOTE: while the realm is not deployed, this section renders the
- * clearly-labeled DEMO dataset. The label is shown next to the heading.
+ * In live mode the current events are read straight from the realm on
+ * Onyx (badge: "Live · Onyx testnet"). The simulated dataset is shown
+ * only while the app runs in preview mode, or when the chain cannot be
+ * reached, and it is always labeled as a simulated preview - never as
+ * live data.
  */
 export function EventPreview() {
   const navigate = useNavigate();
-  const preview = DEMO_EVENTS.filter((e) => e.status === 1).slice(0, 3);
+  const { mode } = useApp();
+  const events = useEvents();
+  const live = mode === "live";
+
+  /* Joinable events first (open or check-in active), newest first; fall
+     back to the most recent events whatever their state. */
+  const liveData = live ? (events.data ?? []) : [];
+  const joinable = liveData.filter(
+    (e) =>
+      e.status === EventStatus.Open || e.status === EventStatus.CheckInActive,
+  );
+  const liveSelection = (joinable.length ? joinable : liveData)
+    .slice(-3)
+    .reverse();
+
+  const chainUnreachable = live && !!events.error;
+  const showPreview = liveSelection.length === 0 || chainUnreachable;
+  const selection: EventInfo[] = showPreview
+    ? DEMO_EVENTS.filter((e) => e.status === EventStatus.Open).slice(0, 3)
+    : liveSelection;
 
   return (
     <section className="bg-surface">
@@ -22,19 +49,39 @@ export function EventPreview() {
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               What's on TurnUp
             </h2>
-            <Badge tone="warning">Demo data · realm not deployed yet</Badge>
+            {showPreview ? (
+              <Badge tone="warning">Preview (simulated)</Badge>
+            ) : (
+              <Badge tone="success" dot>
+                Live · Onyx testnet
+              </Badge>
+            )}
           </div>
           <p className="mt-3 max-w-xl text-ink-muted">
             Meetups, classes, game nights: anything where showing up is the
             hard part.
           </p>
+          {chainUnreachable && (
+            <p role="status" className="mt-2 text-[13px] text-ink-muted">
+              Onyx is unreachable right now - showing a simulated preview
+              instead. Retry in a moment.
+            </p>
+          )}
         </Reveal>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {preview.map((e, i) => (
-            <Reveal key={e.id} delay={i * 100} className="h-full">
-              <EventCard event={e} className="h-full" />
-            </Reveal>
-          ))}
+          {live && events.isLoading ? (
+            <>
+              <SkeletonCard />
+              <SkeletonCard />
+              <SkeletonCard />
+            </>
+          ) : (
+            selection.map((e, i) => (
+              <Reveal key={e.id} delay={i * 100} className="h-full">
+                <EventCard event={e} className="h-full" />
+              </Reveal>
+            ))
+          )}
         </div>
         <Reveal delay={200}>
           <div className="mt-10 text-center">
