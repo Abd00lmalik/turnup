@@ -2,19 +2,16 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
-import { useDemoBalance } from "@/lib/wallet/useDemoBalance";
 import { useToast } from "@/components/ui/Toast";
 import { formatGnot, shortAddress } from "@/lib/format";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
 /**
  * WalletButton - connection state in one control.
  * Disconnected -> CTA; connecting -> spinner; connected -> address chip +
- * balance (tabular numerals). The chip is explicitly tagged "Demo" when the
- * connection is the simulated demo wallet (a real Adena connection is
- * never tagged, even while the app shows demo data).
+ * balance (tabular numerals). The chip only ever shows the actual Adena
+ * account; there is no simulated wallet, so nothing here needs a badge.
  */
 export function WalletButton({ className }: { className?: string }) {
   const { wallet } = useApp();
@@ -22,13 +19,9 @@ export function WalletButton({ className }: { className?: string }) {
   const { openConnect, connectDialog } = useConnectWallet();
   const { toast } = useToast();
 
-  const isDemoWallet = wallet.kind === "demo";
-  const demoBalance = useDemoBalance(
-    isDemoWallet && wallet.status === "connected",
-  );
-
-  /* Surface connect failures (rejected wallet prompts, wrong chain...)
-     wherever the button is mounted - not every page renders the error. */
+  /* Surface connect failures (not installed, rejected prompt, locked
+     wallet, network errors) wherever the button is mounted - not every
+     page renders the error. */
   const lastErrorRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (wallet.error && wallet.error !== lastErrorRef.current) {
@@ -70,8 +63,6 @@ export function WalletButton({ className }: { className?: string }) {
     );
   }
 
-  const balance = isDemoWallet ? demoBalance.data : wallet.balanceUgnot;
-
   return (
     <button
       type="button"
@@ -83,13 +74,12 @@ export function WalletButton({ className }: { className?: string }) {
         className,
       )}
     >
-      {isDemoWallet && <Badge tone="warning">Demo</Badge>}
       <span className="num text-[13px] font-semibold text-ink">
         {shortAddress(wallet.address ?? "")}
       </span>
-      {balance !== undefined && (
+      {wallet.balanceUgnot !== undefined && (
         <span className="num text-[13px] font-bold text-accent-deep">
-          {formatGnot(balance)} GNOT
+          {formatGnot(wallet.balanceUgnot)} GNOT
         </span>
       )}
     </button>

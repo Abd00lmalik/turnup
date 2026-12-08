@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/Badge";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
-import { useDemoBalance } from "@/lib/wallet/useDemoBalance";
 import { CHAIN_ID, GNO_RPC_URL, LIVE_MODE_AVAILABLE, REALM_PATH } from "@/lib/config";
 import { copyText, formatGnot } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
@@ -13,11 +12,8 @@ import { useToast } from "@/components/ui/Toast";
 export function ProfilePage() {
   const { wallet, disconnect, setMode, liveAvailable, isDemo } = useApp();
   const { toast } = useToast();
-  const { openPicker, connectDialog } = useConnectWallet();
-  const isDemoWallet = wallet.kind === "demo";
-  const demoBalance = useDemoBalance(isDemoWallet && wallet.status === "connected");
-
-  const balance = isDemoWallet ? demoBalance.data : wallet.balanceUgnot;
+  const { openDialog, connectDialog } = useConnectWallet();
+  const balance = wallet.balanceUgnot;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -65,7 +61,7 @@ export function ProfilePage() {
               Disconnect
             </Button>
           ) : (
-            <Button size="sm" onClick={openPicker}>
+            <Button size="sm" onClick={openDialog}>
               Connect
             </Button>
           )}
@@ -79,11 +75,6 @@ export function ProfilePage() {
             <p className="num mt-0.5 font-display text-2xl font-extrabold text-ink">
               {formatGnot(balance)} <span className="text-sm text-ink-muted">GNOT</span>
             </p>
-            {isDemoWallet && (
-              <p className="mt-1 text-[12px] text-ink-muted">
-                Simulated balance for the demo wallet.
-              </p>
-            )}
           </div>
         )}
         {wallet.error && (
@@ -91,19 +82,19 @@ export function ProfilePage() {
         )}
       </Card>
 
-      {/* ---- mode card ---- */}
+      {/* ---- mode card: live data vs labeled preview ---- */}
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-ink">App mode</h2>
             <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">
               {isDemo
-                ? "Demo mode: all data is simulated locally. Nothing touches the blockchain."
-                : "Live mode: events, deposits and actions come from the realm via Onyx."}
+                ? "Preview: the data shown is simulated locally. This is a read-only preview of the interface - no wallet, no blockchain, nothing real."
+                : "Live: events, deposits and actions come from the realm via Onyx."}
             </p>
           </div>
           <Badge tone={isDemo ? "warning" : "success"} dot>
-            {isDemo ? "Demo data" : "Live chain"}
+            {isDemo ? "Preview (simulated)" : "Live chain"}
           </Badge>
         </div>
         <div className="mt-4 flex gap-2">
@@ -112,7 +103,7 @@ export function ProfilePage() {
             variant={isDemo ? "primary" : "secondary"}
             onClick={() => setMode("demo")}
           >
-            Demo
+            Preview
           </Button>
           <Button
             size="sm"
@@ -151,11 +142,7 @@ export function ProfilePage() {
           <div className="flex justify-between gap-4">
             <dt className="text-ink-muted">Wallet type</dt>
             <dd className="font-semibold text-ink">
-              {wallet.status === "connected"
-                ? isDemoWallet
-                  ? "Simulated (demo)"
-                  : "Adena"
-                : "-"}
+              {wallet.status === "connected" ? "Adena" : "-"}
             </dd>
           </div>
           {!isDemo && (

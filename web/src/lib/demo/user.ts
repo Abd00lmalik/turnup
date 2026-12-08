@@ -1,9 +1,11 @@
 /**
- * ⚠ DEMO USER - NOT A REAL WALLET ⚠
+ * ⚠ DEMO DATASET PERSONA - NOT A WALLET ⚠
  *
- * The demo wallet and its reservations exist only in this file. They let the
- * full app experience be exercised while the realm is not deployed. Every
- * surface that renders them is labeled "Demo".
+ * This address only attributes rows inside the simulated preview dataset
+ * (holder/organizer fields of the demo store). It is never connectable,
+ * never shown as a connected wallet, never signs and never submits - the
+ * wallet connection flow is Adena-only (src/lib/wallet/).
+ * Every surface that renders this data is labeled as preview/demo.
  */
 
 import type { MyReservationInfo } from "@/lib/types";

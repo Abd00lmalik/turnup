@@ -97,11 +97,44 @@ export class AdenaError extends Error {
   }
 }
 
-function requireAdena(): AdenaApi {
-  if (!adenaInstalled()) {
-    throw new Error(
+/** Thrown when the Adena extension is not injected in this browser. */
+export class AdenaMissingError extends Error {
+  constructor() {
+    super(
       "Adena wallet is not installed. Get it at https://adena.app, the standard wallet for Gno.land.",
     );
+    this.name = "AdenaMissingError";
+  }
+}
+
+/** Thrown when Adena reports an account on a different chain. */
+export class AdenaChainMismatchError extends Error {
+  constructor(actual: string, expected: string) {
+    super(
+      `Your Adena is on "${actual}" but TurnUp runs on "${expected}". Switch the network inside your wallet and try again.`,
+    );
+    this.name = "AdenaChainMismatchError";
+  }
+}
+
+/** Codes that mean the established wallet session is effectively over. */
+const SESSION_ENDING_CODES = new Set([1000, 2000, 3002]);
+
+/**
+ * True when an error from an Adena call means the wallet session is over
+ * (extension removed, site connection deleted, wallet locked, account
+ * gone, wrong network). Transient errors (busy prompt, network hiccup)
+ * return false and should be retried.
+ */
+export function isSessionEndingError(err: unknown): boolean {
+  if (err instanceof AdenaMissingError) return true;
+  if (err instanceof AdenaChainMismatchError) return true;
+  return err instanceof AdenaError && SESSION_ENDING_CODES.has(err.code);
+}
+
+function requireAdena(): AdenaApi {
+  if (!adenaInstalled()) {
+    throw new AdenaMissingError();
   }
   return window.adena!;
 }
@@ -114,15 +147,41 @@ function parseCoins(coins: string): number | undefined {
   return Number.isFinite(value) ? Math.round(value) : undefined;
 }
 
-/**
- * Establish the site connection and load the account.
- * Verifies the wallet is on the expected chain.
- */
-export async function adenaConnect(): Promise<{
+function assertChain(chainId?: string): void {
+  if (chainId && chainId !== CHAIN_ID) {
+    throw new AdenaChainMismatchError(chainId, CHAIN_ID);
+  }
+}
+
+/** Account summary as used by the app: address, balance, chain. */
+export interface AdenaAccountSummary {
   address: string;
+  /** Integer ugnot, when parseable. */
   balanceUgnot?: number;
   chainId: string;
-}> {
+}
+
+/** Read the current Adena account without prompting; null when absent. */
+async function currentAccountSummary(): Promise<AdenaAccountSummary | null> {
+  const adena = requireAdena();
+  const res = await adena.GetAccount();
+  if (res.code !== 0) throw new AdenaError(res);
+  const data = res.data;
+  if (!data?.address) return null;
+  assertChain(data.chainId);
+  return {
+    address: data.address,
+    balanceUgnot: data.coins ? parseCoins(data.coins) : undefined,
+    chainId: data.chainId ?? CHAIN_ID,
+  };
+}
+
+/**
+ * Establish the site connection (the explicit approval prompt in the
+ * wallet) and load the actual account. Verifies the wallet is on the
+ * expected chain.
+ */
+export async function adenaConnect(): Promise<AdenaAccountSummary> {
   const adena = requireAdena();
 
   const establish = await adena.AddEstablish("TurnUp");
@@ -133,22 +192,18 @@ export async function adenaConnect(): Promise<{
     }
   }
 
-  const account = await adena.GetAccount();
-  if (account.code !== 0) throw new AdenaError(account);
-  const data = account.data;
-  if (!data?.address) throw new Error("Adena returned no account.");
+  const summary = await currentAccountSummary();
+  if (!summary) throw new Error("Adena returned no account.");
+  return summary;
+}
 
-  if (data.chainId && data.chainId !== CHAIN_ID) {
-    throw new Error(
-      `Your Adena is on "${data.chainId}" but TurnUp runs on "${CHAIN_ID}". Switch the network inside your wallet and try again.`,
-    );
-  }
-
-  return {
-    address: data.address,
-    balanceUgnot: data.coins ? parseCoins(data.coins) : undefined,
-    chainId: data.chainId ?? CHAIN_ID,
-  };
+/**
+ * Re-read the connected account for change detection (account switches,
+ * locks, removals). Returns null when Adena reports no account. Throws
+ * session-ending errors the caller can act on (see isSessionEndingError).
+ */
+export async function adenaPollAccount(): Promise<AdenaAccountSummary | null> {
+  return currentAccountSummary();
 }
 
 export async function adenaGetAccount(): Promise<AdenaAccount | null> {

@@ -160,8 +160,8 @@ export const DEMO_EVENTS: EventInfo[] = [
     locked: false,
   },
   {
-    /* Past event the demo wallet skipped: deposit forfeited
-       (check-in was activated, demo wallet did not attend). */
+    /* Past event the demo persona skipped: deposit forfeited
+       (check-in was activated, the persona did not attend). */
     id: 7,
     name: "Analog Photography Walk",
     description:
@@ -185,7 +185,7 @@ export const DEMO_EVENTS: EventInfo[] = [
     locked: true,
   },
   {
-    /* Cancelled event: the demo wallet was refunded. */
+    /* Cancelled event: the demo persona was refunded. */
     id: 8,
     name: "Rooftop Cinema · Cancelled",
     description:

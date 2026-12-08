@@ -2,22 +2,22 @@ import { useCallback, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { LogoMark } from "@/design/Logo";
-import { useApp, type WalletKind } from "@/lib/wallet/WalletProvider";
 import { detectAdena } from "@/lib/wallet/adena";
+import { useApp } from "@/lib/wallet/WalletProvider";
 
 /**
- * Wallet picker + connect flow.
+ * Connect flow - Adena only, real wallet only.
  *
- * "Connect wallet" must use the real Adena wallet whenever it is present
- * in the browser. The picker only appears when it matters:
- *  - no compatible wallet detected -> offer to install Adena (and, while
- *    the app runs on demo data, the clearly-labeled demo wallet);
- *  - the user opens it from Profile -> explicit choice between every
- *    available option.
+ * "Connect wallet" detects the Adena extension through its injected
+ * provider. When present, the connection request goes straight to the
+ * wallet (its prompt is the explicit approval). When absent, this dialog
+ * states clearly that Adena is not installed and links to the install
+ * page. There is no fallback wallet of any kind: no simulated wallet, no
+ * fabricated address, nothing presented as connected that is not the
+ * actual Adena account.
  *
- * No EVM wallets: Adena for real connections, the simulated demo wallet
- * only inside demo mode.
+ * The simulated dataset remains available as a separate, clearly labeled
+ * preview (Profile -> App mode) - it is a data preview, never a wallet.
  */
 
 function AdenaGlyph() {
@@ -62,17 +62,15 @@ interface ConnectWalletDialogProps {
   /** null while detection is still running. */
   detected: boolean | null;
   onClose: () => void;
-  onPick: (kind: WalletKind) => void;
+  onConnect: () => void;
 }
 
 function ConnectWalletDialog({
   open,
   detected,
   onClose,
-  onPick,
+  onConnect,
 }: ConnectWalletDialogProps) {
-  const { isDemo } = useApp();
-
   return (
     <Modal
       open={open}
@@ -81,7 +79,7 @@ function ConnectWalletDialog({
       description="TurnUp runs on Gno.land. Adena is the standard Gno.land wallet."
     >
       <div className="space-y-3 pb-4">
-        {/* ---- Adena (the real wallet) ---- */}
+        {/* ---- Adena: the only wallet ---- */}
         <div className="flex items-center gap-3 rounded-xl border border-border bg-cream/60 p-3.5 transition-colors hover:border-accent-strong/40">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
             <AdenaGlyph />
@@ -109,39 +107,32 @@ function ConnectWalletDialog({
                 <ExternalLinkGlyph />
               </a>
             ) : (
-              <Button size="sm" onClick={() => onPick("adena")}>
+              <Button size="sm" onClick={onConnect}>
                 Connect
               </Button>
             )}
           </div>
         </div>
 
-        {/* ---- demo wallet (demo data only, clearly labeled) ---- */}
-        {isDemo && (
-          <div className="flex items-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface p-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-ink-muted">
-              <LogoMark size={22} variant="outline" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 font-display text-sm font-bold text-ink">
-                Demo wallet
-                <Badge tone="warning">Simulated</Badge>
-              </p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">
-                Try the app with a simulated wallet. No real funds
-                involved, clearly labeled everywhere.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => onPick("demo")}
-              >
-                Use demo
-              </Button>
-            </div>
-          </div>
+        {/* ---- explicit guidance when Adena is missing ---- */}
+        {detected === false && (
+          <p
+            role="alert"
+            className="rounded-xl border border-border-strong/70 bg-surface p-3.5 text-[13px] leading-relaxed text-ink-muted"
+          >
+            The Adena wallet extension is not installed in this browser, so no
+            wallet can be connected. Install Adena from{" "}
+            <a
+              href="https://adena.app"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-accent-deep underline decoration-accent/40 underline-offset-2"
+            >
+              adena.app
+            </a>{" "}
+            and reload this page. TurnUp does not offer a simulated wallet as
+            a substitute.
+          </p>
         )}
 
         <p className="pt-1 text-[12px] leading-relaxed text-ink-muted">
@@ -154,19 +145,19 @@ function ConnectWalletDialog({
 }
 
 /**
- * The shared connect flow. Returns the trigger functions plus the picker
- * dialog to render.
+ * The shared connect flow. Returns the trigger functions plus the dialog
+ * to render.
  *
  * - `openConnect()`: the default "Connect wallet" behavior. Detects Adena;
- *   if present it connects the real wallet straight away (one click, no
- *   detour). Only when no wallet is detected does the picker open.
- * - `openPicker()`: always opens the explicit picker (Profile page), so a
- *   user running demo data can still intentionally choose the demo wallet
- *   while Adena is installed.
+ *   when the extension is present the real wallet is connected straight
+ *   away (one click, the approval prompt happens inside Adena). When it
+ *   is absent the dialog opens with a clear not-installed message and the
+ *   install link - never a fallback wallet.
+ * - `openDialog()`: opens the dialog directly (Profile page).
  */
 export function useConnectWallet(): {
   openConnect: () => void;
-  openPicker: () => void;
+  openDialog: () => void;
   connectDialog: ReactNode;
 } {
   const { connect } = useApp();
@@ -186,36 +177,33 @@ export function useConnectWallet(): {
     if (detecting) return;
     void runDetection().then((has) => {
       if (has) {
-        /* Real wallet present: connect it directly. */
-        void connect("adena");
+        /* Real wallet present: request the connection directly. */
+        void connect();
       } else {
         setOpen(true);
       }
     });
   }, [connect, detecting, runDetection]);
 
-  const openPicker = useCallback(() => {
+  const openDialog = useCallback(() => {
     if (detecting) return;
     void runDetection();
     setOpen(true);
   }, [detecting, runDetection]);
 
-  const pick = useCallback(
-    (kind: WalletKind) => {
-      setOpen(false);
-      void connect(kind);
-    },
-    [connect],
-  );
+  const connectFromDialog = useCallback(() => {
+    setOpen(false);
+    void connect();
+  }, [connect]);
 
   const connectDialog = (
     <ConnectWalletDialog
       open={open}
       detected={detected}
       onClose={() => setOpen(false)}
-      onPick={pick}
+      onConnect={connectFromDialog}
     />
   );
 
-  return { openConnect, openPicker, connectDialog };
+  return { openConnect, openDialog, connectDialog };
 }

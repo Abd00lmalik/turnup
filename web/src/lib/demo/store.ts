@@ -319,7 +319,7 @@ export function demoCancelEvent(eventId: number): void {
     throw new Error("turnup: the event cannot be cancelled from its current state");
   if (t >= ev.endTime) throw new Error("turnup: the event has already ended; settle it instead");
 
-  /* Refund every active reservation of the demo wallet (visible state only). */
+  /* Refund every active reservation of the demo persona (visible state only). */
   reservations = reservations.map((r) =>
     r.eventId === eventId && r.state === ReservationState.Active
       ? { ...r, state: ReservationState.Refunded, offeredTo: undefined }

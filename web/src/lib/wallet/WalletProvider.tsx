@@ -8,36 +8,30 @@ import {
   type ReactNode,
 } from "react";
 import { LIVE_MODE_AVAILABLE } from "@/lib/config";
-import { DEMO_WALLET } from "@/lib/demo/user";
 
 /**
  * App mode:
- *  - "demo": all data comes from the clearly-labeled demo dataset. No
- *    blockchain interaction happens.
+ *  - "demo": labeled preview on the simulated dataset in `src/lib/demo/`.
+ *    No blockchain interaction happens. It is a data preview only - it is
+ *    NOT a wallet and never signs or submits anything.
  *  - "live": reads come from the realm via the Onyx RPC and writes are
- *    signed with the connected Adena wallet. Only selectable when a realm
- *    path is configured (VITE_REALM_PATH).
+ *    signed with the connected Adena wallet. Default whenever a realm path
+ *    is configured (VITE_REALM_PATH).
  *
- * The mode is intentionally separate from wallet connection state so the
- * UI can label demo data independently of whether a wallet is plugged in.
- * A real Adena wallet can be connected while the app still shows demo data
- * (the wallet chip then shows the real address and balance).
+ * The wallet connection is real-only: Adena or nothing. There is no demo
+ * wallet, no fallback, and no fabricated address - when Adena is missing the
+ * app shows a clear message with an install link and stays disconnected.
  */
 
 export type AppMode = "demo" | "live";
 
-/** Which wallet backs the connection. */
-export type WalletKind = "adena" | "demo";
-
 export interface WalletState {
   status: "disconnected" | "connecting" | "connected";
-  /** Which wallet is (being) connected. */
-  kind?: WalletKind;
   address?: string;
   /** Integer ugnot. */
   balanceUgnot?: number;
   chainId?: string;
-  /** Adapter error message (connection failure, rejected request...). */
+  /** Adapter error message (not installed, rejected, locked, network...). */
   error?: string;
 }
 
@@ -47,140 +41,80 @@ export interface AppContextApi {
   liveAvailable: boolean;
   wallet: WalletState;
   /**
-   * Connect a wallet.
-   *
-   * Without an argument: prefer a real Adena wallet when one is injected in
-   * the browser; only fall back to the clearly-labeled demo wallet while
-   * the app runs on demo data. In live mode a missing Adena is an error,
-   * never a silent demo connection.
-   *
-   * With an explicit kind: connect exactly that wallet ("demo" is rejected
-   * outside demo mode).
+   * Connect the Adena browser wallet. Requests explicit approval from the
+   * extension (AddEstablish) and uses the actual account it reports. Never
+   * falls back to any simulated wallet; when Adena is unavailable the state
+   * stays "disconnected" with an explanatory error.
    */
-  connect: (kind?: WalletKind) => Promise<void>;
+  connect: () => Promise<void>;
   disconnect: () => void;
-  /** True while the app runs on demo data. */
+  /** True while the app runs on the simulated preview dataset. */
   isDemo: boolean;
 }
 
 const AppContext = createContext<AppContextApi | null>(null);
 
 const MODE_STORAGE_KEY = "turnup.mode";
-/* Demo wallet session persists across reloads (like a real wallet
-   remembering an approved site). Cleared on disconnect/mode switch. */
-const DEMO_SESSION_KEY = "turnup.demoWallet";
+
+/** How often the connected Adena account is re-read (account changes). */
+export const ACCOUNT_POLL_MS = 8_000;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<AppMode>(() => {
+    /* Explicit demo choice is respected; otherwise the app runs live
+       whenever the realm path is configured. */
     const stored = localStorage.getItem(MODE_STORAGE_KEY);
-    return stored === "live" && LIVE_MODE_AVAILABLE ? "live" : "demo";
+    if (stored === "demo") return "demo";
+    return LIVE_MODE_AVAILABLE ? "live" : "demo";
   });
-  const [wallet, setWallet] = useState<WalletState>(() => {
-    const demoSession = sessionStorage.getItem(DEMO_SESSION_KEY) === "1";
-    return demoSession
-      ? {
-          status: "connected",
-          kind: "demo",
-          address: DEMO_WALLET.address,
-          chainId: "demo",
-        }
-      : { status: "disconnected" };
-  });
+  const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
 
   const setMode = useCallback((next: AppMode) => {
     if (next === "live" && !LIVE_MODE_AVAILABLE) return;
     setModeState(next);
     localStorage.setItem(MODE_STORAGE_KEY, next);
-    /* Mode switch invalidates any wallet session - reconnect explicitly. */
-    sessionStorage.removeItem(DEMO_SESSION_KEY);
+    /* Mode switch invalidates the wallet session - reconnect explicitly. */
     setWallet({ status: "disconnected" });
   }, []);
 
   /**
-   * Wallet connection. Real wallets win: Adena is used whenever it is
-   * injected in the browser. The demo wallet is only reachable while the
-   * app runs on demo data, and only when no real wallet was detected (or
-   * the user explicitly picked it from the wallet picker).
+   * Connect the real Adena wallet: extension check -> explicit approval
+   * (AddEstablish) -> actual account (GetAccount) -> chain check. Every
+   * failure mode (not installed, rejected prompt, locked wallet, missing
+   * account, wrong network, extension/network error) leaves the app
+   * disconnected with a user-facing message. Nothing is ever simulated.
    */
-  const connect = useCallback(
-    async (requested?: WalletKind) => {
-      const { adenaInstalled } = await import("@/lib/wallet/adena");
-      const hasAdena = adenaInstalled();
+  const connect = useCallback(async () => {
+    setWallet((w) => ({ ...w, status: "connecting", error: undefined }));
 
-      let kind: WalletKind;
-      if (requested === "adena" || requested === "demo") {
-        kind = requested;
-      } else if (hasAdena) {
-        kind = "adena";
-      } else if (mode === "demo") {
-        kind = "demo";
-      } else {
-        /* Live mode with no compatible wallet: never a silent demo. */
-        setWallet({
-          status: "disconnected",
-          error:
-            "Adena wallet is not installed. Get it at https://adena.app, the standard wallet for Gno.land.",
-        });
-        return;
-      }
+    const { adenaInstalled } = await import("@/lib/wallet/adena");
+    if (!adenaInstalled()) {
+      setWallet({
+        status: "disconnected",
+        error:
+          "Adena wallet is not installed. Get it at https://adena.app, the standard wallet for Gno.land.",
+      });
+      return;
+    }
 
-      if (kind === "demo" && mode === "live") {
-        setWallet({
-          status: "disconnected",
-          error: "The demo wallet is only available while the app runs in demo mode.",
-        });
-        return;
-      }
-
-      if (kind === "demo") {
-        setWallet((w) => ({
-          ...w,
-          status: "connecting",
-          kind: "demo",
-          error: undefined,
-        }));
-        /* Simulated latency keeps the UI honest about it being a flow. */
-        await new Promise((r) => setTimeout(r, 500));
-        /* Balance is served by the demo store query (see useDemoBalance). */
-        sessionStorage.setItem(DEMO_SESSION_KEY, "1");
-        setWallet({
-          status: "connected",
-          kind: "demo",
-          address: DEMO_WALLET.address,
-          chainId: "demo",
-        });
-        return;
-      }
-
-      /* Real wallet: Adena extension (establish -> account -> chain check). */
-      setWallet((w) => ({
-        ...w,
-        status: "connecting",
-        kind: "adena",
-        error: undefined,
-      }));
-      try {
-        const { adenaConnect } = await import("@/lib/wallet/adena");
-        const account = await adenaConnect();
-        setWallet({
-          status: "connected",
-          kind: "adena",
-          address: account.address,
-          balanceUgnot: account.balanceUgnot,
-          chainId: account.chainId,
-        });
-      } catch (err) {
-        setWallet({
-          status: "disconnected",
-          error: err instanceof Error ? err.message : "Connection failed.",
-        });
-      }
-    },
-    [mode],
-  );
+    try {
+      const { adenaConnect } = await import("@/lib/wallet/adena");
+      const account = await adenaConnect();
+      setWallet({
+        status: "connected",
+        address: account.address,
+        balanceUgnot: account.balanceUgnot,
+        chainId: account.chainId,
+      });
+    } catch (err) {
+      setWallet({
+        status: "disconnected",
+        error: err instanceof Error ? err.message : "Connection failed.",
+      });
+    }
+  }, []);
 
   const disconnect = useCallback(() => {
-    sessionStorage.removeItem(DEMO_SESSION_KEY);
     setWallet({ status: "disconnected" });
   }, []);
 
@@ -188,6 +122,75 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.mode = mode;
   }, [mode]);
+
+  /**
+   * Account changes in Adena (switched account, locked wallet, removed
+   * extension, wrong network) are picked up while connected. Adena exposes
+   * no change events, so the actual account is re-read on a light interval:
+   *  - address change  -> the state follows the real account;
+   *  - locked / no account / uninstalled / wrong chain -> disconnect with a
+   *    clear message;
+   *  - transient errors (busy extension, network hiccup) -> ignored, the
+   *    next tick retries.
+   */
+  useEffect(() => {
+    if (wallet.status !== "connected") return;
+
+    let cancelled = false;
+
+    const tick = async () => {
+      if (cancelled) return;
+      try {
+        const { adenaPollAccount, isSessionEndingError } =
+          await import("@/lib/wallet/adena");
+
+        let summary: Awaited<ReturnType<typeof adenaPollAccount>>;
+        try {
+          summary = await adenaPollAccount();
+        } catch (err) {
+          /* Uninstalled / locked / account gone / wrong chain: the session
+             is over. Anything else (busy prompt, hiccup) is transient. */
+          if (!cancelled && isSessionEndingError(err)) {
+            setWallet({
+              status: "disconnected",
+              error: err instanceof Error ? err.message : "Wallet session ended.",
+            });
+          }
+          return;
+        }
+
+        if (cancelled) return;
+        if (!summary) {
+          setWallet({
+            status: "disconnected",
+            error:
+              "No account found in Adena. Create or restore one, then reconnect.",
+          });
+          return;
+        }
+
+        setWallet((w) =>
+          w.address === summary.address &&
+          w.balanceUgnot === summary.balanceUgnot
+            ? w
+            : {
+                ...w,
+                address: summary.address,
+                balanceUgnot: summary.balanceUgnot,
+                chainId: summary.chainId,
+              },
+        );
+      } catch {
+        /* Import/iteration failure: retry on the next tick. */
+      }
+    };
+
+    const id = window.setInterval(() => void tick(), ACCOUNT_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [wallet.status]);
 
   const value = useMemo<AppContextApi>(
     () => ({
