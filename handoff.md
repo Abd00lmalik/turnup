@@ -780,10 +780,14 @@ shared QR cannot prove physical presence.
   - Phase 4.9 tip (`70686d4`, pushed, was the remote tip before this
     session's Phase 4.10): fix(web): live-by-default config + landing
     reads the realm from Onyx
-  - Phase 4.11 tip (this session): fix(web): live discovery categories,
+  - Phase 4.11 tip (`913f4ec`, pushed 2026-12-11, verified on the
+    remote via `git ls-remote`): fix(web): live discovery categories,
     reliability overhaul (batched+bounded chain reads, error states,
     error boundary, wallet connect timeout) + Google Maps places
     autocomplete - see the File change log above for the full list.
+    Phase 4.11 shipped as three commits: `49f7904` (the fixes),
+    `82b5b00` (bounded RPC timeout that cross-fetch cannot bypass)
+    and `913f4ec` (outage-validation handoff record).
   - Phase 4.10 tip (`69c388a`, pushed 2026-12-08, verified on the
     remote via `git ls-remote`): fix(web): real transaction confirmation
     (poll deliver_tx by hash, no infinite loading) + organizer check-in
@@ -792,12 +796,18 @@ shared QR cannot prove physical presence.
 - **Branch:** `main` (tracks `origin/main`)
 - **Remote:** `origin` = https://github.com/Abd00lmalik/turnup - public.
   Everything through Phase 5 (`e285779`) was already on the remote;
-  Phase 4.7 (`75fc5ce`) + 4.8 are pushed from local `main` this session
-  (2026-12-08) after re-provisioning the credential store with a
-  fine-grained PAT; push verified with `git ls-remote`.
+  Phase 4.7 (`75fc5ce`) + 4.8 are pushed from local `main` (2026-12-08)
+  after re-provisioning the credential store with a fine-grained PAT.
+  Phase 4.11 (`49f7904`..`913f4ec`, fix-work tip) confirmed on the
+  remote via `git ls-remote` on 2026-12-11 after re-provisioning a
+  fresh fine-grained PAT; authenticated `git push origin main` returns
+  `Everything up-to-date`.
 - **Uncommitted changes:** none.
-- **Push status:** working. The post-commit hook auto-pushes to
-  `origin`; `scripts/check-uncommitted.sh` verifies drift at any time.
+- **Push status:** working. Pushes are explicit (`git push origin main`)
+  through the credential-helper store at `/home/z/my-project/
+  .git-credentials` (outside the repo, never committed; no post-commit
+  hook is installed in this sandbox). `scripts/check-uncommitted.sh`
+  verifies drift at any time.
   The deployer key for the live E2E scripts is intentionally OUTSIDE the
   repo (sandbox key file referenced via `TURNUP_ORG_KEY_FILE`); never
   commit it.
