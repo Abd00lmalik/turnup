@@ -733,6 +733,14 @@ shared QR cannot prove physical presence.
   `Everything up-to-date`. Phase 4.12 (`deabbf8` + this handoff
   restoration) is pushed through the same post-commit hook on
   2026-12-12.
+  DEPLOYMENT NOTE (2026-12-12): as of ~25 minutes after the push,
+  production (turnupnow.vercel.app) still served the Phase 4.11 bundle
+  (`index-BRI8yPIa.js`); the Vercel build for `88d8867` had not gone
+  live (no Vercel token in this sandbox to inspect the dashboard). If
+  it stays that way, check the Vercel project for a queued/failed build
+  and trigger a redeploy; then verify the deployed bundle contains the
+  Phase 4.12 marker (grep "Live refresh paused" in the served JS or
+  check the profile wallet card truncates on a 320px phone).
 - **Uncommitted changes:** none.
 - **Push status:** working. The post-commit hook (`.githooks/post-commit`,
   wired via `core.hookspath=.githooks` in `.git/config` - note the
