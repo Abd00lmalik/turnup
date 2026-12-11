@@ -85,7 +85,16 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   attempt, then the honest "Could not reach the chain" + Retry state
   within the bounded budget, wallet dialog still responsive, no sample
   data. The outage also invalidated a live-smoke run mid-suite (the
-  smoke tests now carry 90s timeouts to ride out slow retries).
+  smoke tests now carry 90s timeouts to ride out slow retries). The
+  FINAL validation was the outage itself: with build 82b5b00 live on
+  production, https://turnupnow.vercel.app was opened DURING the real
+  Onyx 502 outage - skeleton for the first attempt, then the honest
+  "Could not reach the chain" + Retry state at ~24s, the wallet dialog
+  still responsive, no sample data (screenshot:
+  turnup-prod-outage-errorstate.png). The live smoke suite passed
+  earlier in the session before the outage (all 36 events through the
+  batched reads) and should be re-run when the Onyx LB recovers:
+  TURNUP_LIVE_SMOKE=1 npx vitest run src/lib/gno/views.live-scratch
 
   Phase 4.10 context (kept for history): the earlier reported hangs
   after Adena approval (creation, reservation) were the tm2
