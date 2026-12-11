@@ -803,10 +803,12 @@ shared QR cannot prove physical presence.
   fresh fine-grained PAT; authenticated `git push origin main` returns
   `Everything up-to-date`.
 - **Uncommitted changes:** none.
-- **Push status:** working. Pushes are explicit (`git push origin main`)
-  through the credential-helper store at `/home/z/my-project/
-  .git-credentials` (outside the repo, never committed; no post-commit
-  hook is installed in this sandbox). `scripts/check-uncommitted.sh`
+- **Push status:** working. The post-commit hook (`.githooks/post-commit`,
+  wired via `core.hookspath=.githooks` in `.git/config` - note the
+  all-lowercase key; a camelCase `git config --get core.hooksPath` query
+  misses it) auto-pushes each commit to `origin` through the
+  credential-helper store and writes `.git/PUSH_FAILED` if the push
+  fails (recovery: `docs/automation.md`); `scripts/check-uncommitted.sh`
   verifies drift at any time.
   The deployer key for the live E2E scripts is intentionally OUTSIDE the
   repo (sandbox key file referenced via `TURNUP_ORG_KEY_FILE`); never
