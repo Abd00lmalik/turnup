@@ -16,7 +16,7 @@ const d = live ? describe : describe.skip;
 d("live Onyx smoke (batched discovery reads)", () => {
   it(
     "fetchEventsLive returns every real event",
-    { timeout: 30_000 },
+    { timeout: 90_000 },
     async () => {
       const { fetchEventsLive, fetchEventLive } = await import("./views");
 
@@ -46,7 +46,7 @@ d("live Onyx smoke (batched discovery reads)", () => {
 
   it(
     "fetchMyReservationsLive returns [] for a wallet with no reservations",
-    { timeout: 30_000 },
+    { timeout: 90_000 },
     async () => {
       const { fetchMyReservationsLive } = await import("./views");
       const res = await fetchMyReservationsLive(

@@ -67,9 +67,25 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   Vercel env var + redeploy). Preview mode returns as an explicitly
   opt-in, banner-labeled browsing preview (Profile toggle; sample ids
   in the 900 range; never a fallback for a failed read - failures show
-  error + Retry). 131/131 vitest (including live Onyx smoke tests,
+  error + Retry). 131/134 vitest (including live Onyx smoke tests,
   opt-in via TURNUP_LIVE_SMOKE=1), tsc -b clean, vite build clean, and
-  the full browser verification below.
+  the full browser verification below. IMPORTANT follow-up found during
+  the production check: a REAL Onyx outage hit mid-session (the RPC LB
+  answered every request with 502/hangs), and the production page still
+  hung on skeletons - the first timeout attempt wrapped `window.fetch`,
+  but the tm2 RPC client imports `fetch` from the `cross-fetch` ponyfill
+  whose browser build captures the native fetch reference at
+  module-evaluation time, so the wrapper was bypassed entirely. The
+  bound is now applied where it cannot be bypassed: `vite.config.ts`
+  aliases `cross-fetch` to `src/lib/gno/fetchShim.ts`, a module that
+  resolves `window.fetch` at CALL time and attaches the 12s abort signal
+  to every Gno-RPC-origin request (portable signal combiner for engines
+  without AbortSignal.any). Verified end-to-end by building the app
+  against a local TCP black-hole server: skeletons for the first
+  attempt, then the honest "Could not reach the chain" + Retry state
+  within the bounded budget, wallet dialog still responsive, no sample
+  data. The outage also invalidated a live-smoke run mid-suite (the
+  smoke tests now carry 90s timeouts to ride out slow retries).
 
   Phase 4.10 context (kept for history): the earlier reported hangs
   after Adena approval (creation, reservation) were the tm2
@@ -319,7 +335,8 @@ repository, in terminal logs, or in this document).
 
 | Date (UTC) | File | Change | Why |
 |---|---|---|---|
-| 2026-12-11 | `web/src/lib/gno/client.ts` | one-time global fetch guard: every request to the Gno RPC origin is bounded by a 12s `AbortSignal.timeout` (stalled LB connections now reject instead of hanging forever) | root cause of the endless-skeleton freeze |
+| 2026-12-11 | `web/src/lib/gno/fetchShim.ts` (new) + `vite.config.ts` alias + test | `cross-fetch` is aliased to a guarded shim (resolves `window.fetch` at call time; 12s abort signal on every Gno-RPC request; portable signal combiner). The first attempt wrapped `window.fetch` directly, but tm2-rpc's cross-fetch import captures the native reference at module-eval time and bypassed the wrapper - discovered during a real Onyx 502 outage on production | the timeout must actually reach the chain requests |
+| 2026-12-11 | `web/src/lib/gno/client.ts` | simplified to the singleton provider (the timeout now lives in the fetch shim that cannot be bypassed) | root cause of the endless-skeleton freeze |
 | 2026-12-11 | `web/src/lib/gno/views.ts` | discovery + reservation reads are BATCHED into chunked composite qeval expressions (one request per ~8 events, address fields via `.String()`, per-event decode failures drop to null) | 37-75 request bursts stalled behind the browser connection limit |
 | 2026-12-11 | `web/src/lib/events/categorize.ts` (new) + test | pure classification Open / Check-in live / Ended from contract status + timestamps; ended-but-unsettled is "awaiting settlement", past-cutoff is "closed" | the three owner-required categories, never frontend assumptions |
 | 2026-12-11 | `web/src/main.tsx` | query retry: 2 with exponential backoff, refetch on window focus | failed reads recover instead of hanging |

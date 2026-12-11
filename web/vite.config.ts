@@ -10,6 +10,11 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      /* The tm2 RPC client imports `fetch` from the cross-fetch
+         ponyfill, which captures the native fetch at module-evaluation
+         time. Alias it to our guarded shim so every chain request gets
+         the bounded timeout (see src/lib/gno/fetchShim.ts). */
+      "cross-fetch": fileURLToPath(new URL("./src/lib/gno/fetchShim.ts", import.meta.url)),
     },
   },
   build: {
