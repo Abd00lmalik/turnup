@@ -157,16 +157,96 @@ export function parseEventView(v: GnoPrimitiveValue[]): EventInfo | null {
   return parseEvent(v);
 }
 
+/**
+ * Every EventView field the frontend displays, in the struct's declared
+ * order, as qeval-able expressions for one event ID. Used by the batched
+ * discovery read: instead of one RPC round-trip per event (36 events =
+ * 37 requests, which stalls behind the browser's per-origin connection
+ * limit when the RPC is slow), a handful of composite expressions fetch
+ * whole chunks of events in a single request each.
+ *
+ * Address fields need `.String()` (the established pattern from the
+ * incoming-offer read); every other field serializes natively through
+ * qeval_json.
+ */
+const EVENT_VIEW_FIELDS = [
+  "ID",
+  "Name",
+  "Description",
+  "EventTime",
+  "Location",
+  "OnlineDetails",
+  "DepositAmount",
+  "Capacity",
+  "ReservationCutoff",
+  "CheckInOpen",
+  "EndTime",
+  "Policy",
+  "Beneficiary.String()",
+  "BondAmount",
+  "Status",
+  "Outcome",
+  "Locked",
+  "ReservedCount",
+  "AttendeesCount",
+  "Organizer.String()",
+] as const;
+
+/** Events per batched qeval request (20 fields each keeps the
+    expression and response comfortably small). */
+export const EVENT_BATCH_SIZE = 8;
+
+/** Build one composite qeval expression for a chunk of event IDs. */
+function eventBatchExpression(ids: readonly number[]): string {
+  return (
+    `[]interface{}{` +
+    ids
+      .flatMap((id) =>
+        EVENT_VIEW_FIELDS.map((f) => `EventView(${id}).${f}`),
+      )
+      .join(", ") +
+    `}`
+  );
+}
+
+/** Decode one chunk of flat field values back into EventInfo objects.
+    A malformed event decodes to null (never throws) so a single bad
+    event cannot its own batchmates. */
+function parseEventBatch(
+  values: GnoPrimitiveValue[],
+): Array<EventInfo | null> {
+  const width = EVENT_VIEW_FIELDS.length;
+  const events: Array<EventInfo | null> = [];
+  for (let i = 0; i + width <= values.length; i += width) {
+    const chunk = values.slice(i, i + width);
+    /* Unknown IDs return the zero struct (ID == 0); a shape
+       error on missing event also becomes null here. */
+    try {
+      events.push(parseEventView(chunk));
+    } catch {
+      events.push(null);
+    }
+  }
+  return events;
+}
+
 export async function fetchEventsLive(): Promise<EventInfo[]> {
   const ids = await fetchEventIds();
-  const events = await Promise.all(
-    ids.map((id) =>
-      evalStructFields(`EventView(${id})`)
-        .then(parseEventView)
-        .catch(() => null),
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += EVENT_BATCH_SIZE) {
+    chunks.push(ids.slice(i, i + EVENT_BATCH_SIZE));
+  }
+
+  const batches = await Promise.all(
+    chunks.map((chunkIds) =>
+      evalArray(eventBatchExpression(chunkIds))
+        .then((values) => parseEventBatch(values))
+        .catch(() => chunkIds.map(() => null)),
     ),
   );
-  return events
+
+  return batches
+    .flat()
     .filter((e): e is EventInfo => e !== null)
     .sort((a, b) => a.eventTime - b.eventTime);
 }
@@ -233,13 +313,59 @@ export async function fetchReservationLive(
   return parseReservationView(eventId, addr, fields);
 }
 
-/** The wallet's reservations across all events. */
-export async function fetchMyReservationsLive(wallet: string): Promise<MyReservationInfo[]> {
+/** The wallet's reservations across all events, read in batched
+    expressions (one request per chunk of events instead of one per
+    event; ReservationView fields: State, DepositAmount, OfferedTo,
+    CreatedAt, CheckedInAt). */
+export async function fetchMyReservationsLive(
+  wallet: string,
+): Promise<MyReservationInfo[]> {
+  const addr = safeAddr(wallet);
   const ids = await fetchEventIds();
-  const results = await Promise.all(
-    ids.map((id) => fetchReservationLive(id, wallet).catch(() => null)),
+
+  const fields = [
+    "State",
+    "DepositAmount",
+    "OfferedTo.String()",
+    "CreatedAt",
+    "CheckedInAt",
+  ] as const;
+  const width = fields.length;
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += EVENT_BATCH_SIZE) {
+    chunks.push(ids.slice(i, i + EVENT_BATCH_SIZE));
+  }
+
+  const batches = await Promise.all(
+    chunks.map((chunkIds) =>
+      evalArray(
+        `[]interface{}{` +
+          chunkIds
+            .flatMap((id) =>
+              fields.map(
+                (f) => `ReservationView(${id}, address("${addr}")).${f}`,
+              ),
+            )
+            .join(", ") +
+          `}`,
+      ).catch(() => [] as GnoPrimitiveValue[]),
+    ),
   );
-  return results.filter((r): r is MyReservationInfo => r !== null);
+
+  const reservations: MyReservationInfo[] = [];
+  const flat = batches.flat();
+  for (let i = 0; i * width + width <= flat.length && i < ids.length; i++) {
+    const eventId = ids[i];
+    const fieldsOut = flat.slice(i * width, i * width + width);
+    if (fieldsOut.length !== width) continue;
+    try {
+      const parsed = parseReservationView(eventId, addr, fieldsOut);
+      if (parsed) reservations.push(parsed);
+    } catch {
+      /* one unreadable reservation is skipped, not fatal */
+    }
+  }
+  return reservations;
 }
 
 /**

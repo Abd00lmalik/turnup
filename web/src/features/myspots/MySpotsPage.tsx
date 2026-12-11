@@ -3,14 +3,16 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { ReservationCard } from "@/components/app/ReservationCard";
+import { SectionErrorState, queryErrorMessage } from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
-import { useMySpots } from "@/hooks/useEvents";
+import { useMyReservations, useMySpots } from "@/hooks/useEvents";
 import { ReservationState } from "@/lib/gno/constants";
 
 /** My Spots - every reservation this wallet holds or held. */
 export function MySpotsPage() {
   const navigate = useNavigate();
   const { wallet } = useApp();
+  const reservations = useMyReservations();
   const { pairs, isLoading } = useMySpots();
 
   if (!wallet.address) {
@@ -47,7 +49,12 @@ export function MySpotsPage() {
         </p>
       </div>
 
-      {isLoading ? (
+      {reservations.isError ? (
+        <SectionErrorState
+          description={queryErrorMessage(reservations.error)}
+          onRetry={() => void reservations.refetch()}
+        />
+      ) : isLoading ? (
         <div className="space-y-4">
           <SkeletonCard />
           <SkeletonCard />

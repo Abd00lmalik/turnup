@@ -23,3 +23,13 @@ export const CHAIN_ID = import.meta.env.VITE_CHAIN_ID ?? "onyx-1";
 export const REALM_PATH =
   import.meta.env.VITE_REALM_PATH ??
   "gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup";
+
+/**
+ * Google Maps browser key (Places Autocomplete in the create form, map
+ * preview on event pages). Browser-side BY DESIGN: restrict it in
+ * Google Cloud with HTTP referrer restrictions and enable only the
+ * Maps JavaScript API + Places API (New). Empty = autocomplete is
+ * unavailable and the location field stays manual.
+ */
+export const GOOGLE_MAPS_API_KEY: string =
+  import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";

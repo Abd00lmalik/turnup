@@ -6,9 +6,16 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EventCard } from "@/components/app/EventCard";
 import { ReservationCard } from "@/components/app/ReservationCard";
+import {
+  SectionErrorState,
+  SectionEmptyState,
+  queryErrorMessage,
+} from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
-import { useEvents, useMySpots } from "@/hooks/useEvents";
-import { EventStatus, ReservationState } from "@/lib/gno/constants";
+import { useDiscovery, useMySpots } from "@/hooks/useEvents";
+import { classifyEvent } from "@/lib/events/categorize";
+import { useNow } from "@/hooks/useNow";
+import { ReservationState } from "@/lib/gno/constants";
 import { formatGnot } from "@/lib/format";
 
 function greeting(): string {
@@ -23,8 +30,9 @@ function greeting(): string {
 export function HomePage() {
   const navigate = useNavigate();
   const { wallet } = useApp();
-  const { data: events, isLoading: eventsLoading } = useEvents();
+  const events = useDiscovery();
   const { pairs, isLoading: spotsLoading } = useMySpots();
+  const nowSec = useNow(1_000) / 1000;
 
   const activeSpots =
     pairs?.filter((p) => p.reservation.state === ReservationState.Active) ?? [];
@@ -35,10 +43,20 @@ export function HomePage() {
     0,
   );
 
-  const openEvents = (events ?? [])
-    .filter((e) => e.status === EventStatus.Open)
-    .sort((a, b) => a.eventTime - b.eventTime)
-    .slice(0, 3);
+  /* What's on = genuinely reservable events first (contract status +
+     cutoff + capacity), then anything upcoming in the open phase. */
+  const openPhase = (events.data ?? [])
+    .map((e) => ({ event: e, cls: classifyEvent(e, nowSec) }))
+    .filter(({ cls }) => cls.category === "open" || cls.category === "checkin")
+    .sort((a, b) => {
+      const rank = (x: typeof a) =>
+        x.cls.category === "open" && x.cls.availability === "accepting" ? 0 : 1;
+      return rank(a) - rank(b) || a.event.eventTime - b.event.eventTime;
+    })
+    .slice(0, 6);
+  const acceptingCount = openPhase.filter(
+    ({ cls }) => cls.availability === "accepting",
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -118,18 +136,49 @@ export function HomePage() {
             See all
           </Link>
         </div>
-        {eventsLoading ? (
+
+        {events.isLoading ? (
+          /* Initial load only: a cached read (staleTime window) shows
+             content immediately instead of skeletons. */
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
+          </div>
+        ) : events.isError ? (
+          /* A failed read is an honest error with a retry - never an
+             endless skeleton and never sample data. */
+          <div className="mt-3">
+            <SectionErrorState
+              description={queryErrorMessage(events.error)}
+              onRetry={() => void events.refetch()}
+            />
+          </div>
+        ) : openPhase.length === 0 ? (
+          <div className="mt-3">
+            <SectionEmptyState
+              title="No open events right now"
+              description="Nothing is accepting reservations at the moment. Check the other categories on Explore, or host the next one yourself."
+              action={
+                <Button size="sm" onClick={() => navigate("/app/create")}>
+                  Create an event
+                </Button>
+              }
+            />
           </div>
         ) : (
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {openEvents.map((e) => (
-              <EventCard key={e.id} event={e} />
+            {openPhase.map(({ event }) => (
+              <EventCard key={event.id} event={event} />
             ))}
           </div>
+        )}
+        {!events.isLoading && !events.isError && acceptingCount > 0 && (
+          <p className="mt-3 text-[13px] text-ink-muted">
+            <span className="num font-semibold text-ink">{acceptingCount}</span>{" "}
+            {acceptingCount === 1 ? "event is" : "events are"} accepting reservations right
+            now.
+          </p>
         )}
       </section>
 

@@ -4,6 +4,7 @@ import { LandingPage } from "@/features/landing/LandingPage";
 import { DesignSystemPage } from "@/features/DesignSystemPage";
 import { NotFoundPage } from "@/features/NotFoundPage";
 import { AppProvider } from "@/lib/wallet/WalletProvider";
+import { PreviewProvider } from "@/lib/preview/PreviewProvider";
 import { Spinner } from "@/components/ui/Spinner";
 
 /* App routes are code-split so the landing page ships as a small bundle. */
@@ -56,27 +57,31 @@ function RouteFallback() {
 export function App() {
   return (
     <AppProvider>
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/design" element={<DesignSystemPage />} />
+      {/* Preview mode is an explicit, labeled design preview that never
+          mixes with live data (see lib/preview). */}
+      <PreviewProvider>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/design" element={<DesignSystemPage />} />
 
-          <Route path="/app" element={<AppShell />}>
-            <Route index element={<Navigate to="/app/home" replace />} />
-            <Route path="home" element={<HomePage />} />
-            <Route path="explore" element={<ExplorePage />} />
-            <Route path="my-spots" element={<MySpotsPage />} />
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="scan" element={<ScanPage />} />
-            <Route path="create" element={<CreateEventPage />} />
-            <Route path="events/:eventId" element={<EventDetailPage />} />
-            <Route path="events/:eventId/manage" element={<ManageEventPage />} />
-          </Route>
+            <Route path="/app" element={<AppShell />}>
+              <Route index element={<Navigate to="/app/home" replace />} />
+              <Route path="home" element={<HomePage />} />
+              <Route path="explore" element={<ExplorePage />} />
+              <Route path="my-spots" element={<MySpotsPage />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="scan" element={<ScanPage />} />
+              <Route path="create" element={<CreateEventPage />} />
+              <Route path="events/:eventId" element={<EventDetailPage />} />
+              <Route path="events/:eventId/manage" element={<ManageEventPage />} />
+            </Route>
 
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </PreviewProvider>
     </AppProvider>
   );
 }

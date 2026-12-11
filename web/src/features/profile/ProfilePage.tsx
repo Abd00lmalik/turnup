@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/Button";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
-import { CHAIN_ID, GNO_RPC_URL, REALM_PATH } from "@/lib/config";
+import { usePreviewMode } from "@/lib/preview/PreviewProvider";
+import { CHAIN_ID, GNO_RPC_URL, REALM_PATH, GOOGLE_MAPS_API_KEY } from "@/lib/config";
 import { copyText, formatGnot } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
@@ -12,6 +13,7 @@ export function ProfilePage() {
   const { wallet, disconnect } = useApp();
   const { toast } = useToast();
   const { openDialog, connectDialog } = useConnectWallet();
+  const { preview, setPreview } = usePreviewMode();
   const balance = wallet.balanceUgnot;
 
   return (
@@ -103,7 +105,48 @@ export function ProfilePage() {
             <dt className="text-ink-muted">Realm</dt>
             <dd className="num truncate font-semibold text-ink">{REALM_PATH}</dd>
           </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">Google Maps places</dt>
+            <dd className="font-semibold text-ink">
+              {GOOGLE_MAPS_API_KEY ? "Configured" : "Not configured (manual entry)"}
+            </dd>
+          </div>
         </dl>
+      </Card>
+
+      {/* ---- preview mode card (explicit, labeled, view-only) ---- */}
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-base font-bold text-ink">
+              Preview mode
+            </h2>
+            <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">
+              An independent design preview with clearly labeled sample
+              events. It never mixes with live Onyx data and never replaces
+              a failed chain read - off is the default.
+            </p>
+          </div>
+          <label className="flex shrink-0 cursor-pointer items-center gap-2">
+            <span className="text-[13px] font-semibold text-ink">
+              {preview ? "On" : "Off"}
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Toggle preview mode"
+              checked={preview}
+              onChange={(e) => setPreview(e.target.checked)}
+              className="h-5 w-9 cursor-pointer appearance-none rounded-full bg-border-strong transition-colors checked:bg-accent-strong before:block before:h-4 before:w-4 before:translate-x-0.5 before:translate-y-0.5 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-[18px]"
+            />
+          </label>
+        </div>
+        {preview && (
+          <p className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-[12px] font-semibold text-accent-deep">
+            Preview mode is on: Home and Explore show sample events under a
+            banner. Turn it off to see the real Onyx events.
+          </p>
+        )}
       </Card>
 
       {/* ---- about card ---- */}

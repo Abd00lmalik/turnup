@@ -22,6 +22,7 @@ import {
 } from "@/hooks/useMutations";
 import { useIncomingOffer } from "@/hooks/useEvents";
 import { useNow } from "@/hooks/useNow";
+import { settlementText } from "@/lib/events/categorize";
 import {
   EventStatus,
   Policy,
@@ -47,7 +48,8 @@ export function EventDetailPage() {
   const { toast } = useToast();
   const { wallet } = useApp();
   const { openConnect, connectDialog } = useConnectWallet();
-  const { data: event, isLoading, isError } = useEvent(id);
+  const eventQuery = useEvent(id);
+  const { data: event, isLoading, isError, error, refetch } = eventQuery;
   const { pairs } = useMySpots();
   const nowSec = useNow(1_000) / 1000;
 
@@ -73,6 +75,20 @@ export function EventDetailPage() {
     toast({ tone: "error", title: "Request failed", description: message });
   };
 
+  const idIsInvalid = !Number.isInteger(id) || id <= 0;
+
+  if (idIsInvalid) {
+    return (
+      <div className="mx-auto max-w-lg pt-10">
+        <EmptyState
+          title="Invalid event address"
+          description="The event address does not contain a valid event ID."
+          action={<Button onClick={() => navigate("/app/explore")}>Back to Explore</Button>}
+        />
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
@@ -82,7 +98,31 @@ export function EventDetailPage() {
     );
   }
 
-  if (isError || !event) {
+  if (isError) {
+    /* A failed read is retryable - never an endless skeleton. */
+    return (
+      <div className="mx-auto max-w-lg pt-10">
+        <EmptyState
+          title="This event could not be loaded"
+          description={
+            error instanceof Error
+              ? error.message
+              : "The Onyx network did not answer. Retry in a moment."
+          }
+          action={
+            <div className="flex gap-2">
+              <Button onClick={() => void refetch()}>Retry</Button>
+              <Button variant="secondary" onClick={() => navigate("/app/explore")}>
+                Back to Explore
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (!event) {
     return (
       <div className="mx-auto max-w-lg pt-10">
         <EmptyState
@@ -129,6 +169,20 @@ export function EventDetailPage() {
       {event.description && (
         <Card className="p-5">
           <p className="text-[15px] leading-relaxed text-ink">{event.description}</p>
+        </Card>
+      )}
+
+      {/* ---- ended outcome (only ever what the contract reports) ---- */}
+      {(event.status === EventStatus.Settled ||
+        event.status === EventStatus.Cancelled ||
+        nowSec >= event.endTime) && (
+        <Card className="p-5">
+          <h2 className="font-display text-base font-bold text-ink">
+            Outcome
+          </h2>
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
+            {settlementText(event, nowSec)}
+          </p>
         </Card>
       )}
 
@@ -180,6 +234,32 @@ export function EventDetailPage() {
           )}
         </dl>
       </Card>
+
+      {/* ---- venue map preview (physical locations only) ---- */}
+      {event.location && (
+        <Card className="overflow-hidden p-0">
+          <iframe
+            title={`Map preview: ${event.location}`}
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(event.location)}&output=embed`}
+            className="h-56 w-full border-0"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+            <p className="text-[13px] text-ink-muted">
+              {event.location}
+            </p>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="font-display text-[13px] font-bold text-accent-deep underline decoration-accent/40 underline-offset-2 hover:text-accent-strong"
+            >
+              Get directions →
+            </a>
+          </div>
+        </Card>
+      )}
 
       {/* ---- capacity ---- */}
       <Card className="p-5">

@@ -45,6 +45,22 @@ const AppContext = createContext<AppContextApi | null>(null);
 /** How often the connected Adena account is re-read (account changes). */
 export const ACCOUNT_POLL_MS = 8_000;
 
+/**
+ * Hard ceiling for the whole connect flow. Adena prompts live in the
+ * extension and can hang (locked wallet behind a modal, extension
+ * restart); without a bound the button stays "Connecting" forever and
+ * the app looks frozen (reported after event creation). On timeout the
+ * state returns to "disconnected" with an actionable message.
+ */
+export const CONNECT_TIMEOUT_MS = 45_000;
+
+/** Reject with a TimeoutError after ms. */
+function timeout(ms: number, label: string): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    setTimeout(() => reject(new Error(label)), ms);
+  });
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
 
@@ -70,7 +86,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     try {
       const { adenaConnect } = await import("@/lib/wallet/adena");
-      const account = await adenaConnect();
+      const account = await Promise.race([
+        adenaConnect(),
+        timeout(
+          CONNECT_TIMEOUT_MS,
+          "The wallet did not answer in time. Unlock Adena, then try connecting again.",
+        ),
+      ]);
       setWallet({
         status: "connected",
         address: account.address,

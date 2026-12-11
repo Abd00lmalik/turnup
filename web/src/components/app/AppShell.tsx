@@ -1,6 +1,8 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { LogoLockup, LogoMark } from "@/design/Logo";
 import { WalletButton } from "@/components/app/WalletButton";
+import { PageErrorBoundary } from "@/components/app/PageErrorBoundary";
+import { PreviewBanner } from "@/lib/preview/PreviewProvider";
 import { useMyReservations } from "@/hooks/useEvents";
 import { ReservationState } from "@/lib/gno/constants";
 import { cn } from "@/lib/cn";
@@ -99,6 +101,9 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-cream">
+      {/* ---- preview-mode banner (explicit, labeled, live data never shown) ---- */}
+      <PreviewBanner />
+
       {/* ---- top header (all sizes; nav links hidden on mobile) ---- */}
       <header className="sticky top-0 z-[var(--z-nav)] border-b border-border/70 bg-cream/90 backdrop-blur-md">
         <nav
@@ -139,7 +144,11 @@ export function AppShell() {
         key={location.pathname}
         className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 sm:pb-12"
       >
-        <Outlet />
+        {/* A crash inside any page is contained here; navigation and the
+            wallet button stay interactive (post-creation freeze lesson). */}
+        <PageErrorBoundary label="app-page">
+          <Outlet />
+        </PageErrorBoundary>
       </main>
 
       {/* ---- mobile bottom tab bar ---- */}

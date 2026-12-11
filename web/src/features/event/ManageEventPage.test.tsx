@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ManageEventPage } from "@/features/event/ManageEventPage";
 import { ToastProvider } from "@/components/ui/Toast";
+import { PreviewProvider } from "@/lib/preview/PreviewProvider";
 import type { EventInfo } from "@/lib/types";
 import { EventStatus } from "@/lib/gno/constants";
 
@@ -77,15 +78,17 @@ const event: EventInfo = {
 
 function ui() {
   return (
-    <ToastProvider>
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/app/events/7/manage"]}>
-          <Routes>
-            <Route path="/app/events/:eventId/manage" element={<ManageEventPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>
-    </ToastProvider>
+    <PreviewProvider>
+      <ToastProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={["/app/events/7/manage"]}>
+            <Routes>
+              <Route path="/app/events/:eventId/manage" element={<ManageEventPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </ToastProvider>
+    </PreviewProvider>
   );
 }
 

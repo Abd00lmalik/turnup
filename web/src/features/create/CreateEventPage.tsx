@@ -7,8 +7,10 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { QRDisplay } from "@/components/app/QRDisplay";
+import { LocationField } from "@/components/app/LocationField";
 import { useEventQR } from "@/hooks/useEvents";
 import { useCreateEvent, looksLikeAddress } from "@/hooks/useMutations";
+import type { SelectedPlace } from "@/lib/places/googlePlaces";
 import { Policy, type PolicyValue } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -53,12 +55,17 @@ export function CreateEventPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  /* Metadata of the Google Maps place the organizer picked (venue name,
+     place ID, coordinates). The on-chain field stores the display
+     string; these are captured for the form preview and diagnostics. */
+  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [onlineDetails, setOnlineDetails] = useState("");
 
   const resetForm = () => {
     setName("");
     setDescription("");
     setLocation("");
+    setSelectedPlace(null);
     setOnlineDetails("");
     const t = Math.floor(Date.now() / 1000);
     setEventTime(unixToLocalInput(t + 86_400 * 7));
@@ -321,11 +328,12 @@ export function CreateEventPage() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
-          <Input
+          <LocationField
             label="Location"
-            placeholder="Rua do Alecrim 12, Lisbon"
+            placeholder="Bayero University Kano, Ado Bayero Mall…"
             value={location}
-            onChange={(e) => setLocation(e.target.value)}
+            onChange={setLocation}
+            onPlaceSelected={setSelectedPlace}
             hint="Leave empty for online-only events"
           />
           <Input
@@ -483,6 +491,26 @@ export function CreateEventPage() {
                   {formatDateTime(localInputToUnix(eventTime))}
                 </dd>
               </div>
+              {location.trim() && (
+                <div className="flex flex-col gap-0.5">
+                  <dt className="text-ink-muted">Location</dt>
+                  <dd className="font-semibold text-ink">
+                    {location.trim()}
+                    {selectedPlace ? (
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          selectedPlace.formattedAddress || location.trim(),
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-2 text-[12px] font-bold text-accent-deep underline underline-offset-2"
+                      >
+                        Open in Google Maps
+                      </a>
+                    ) : null}
+                  </dd>
+                </div>
+              )}
               {bondUgnot > 0 && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink-muted">Your bond</dt>

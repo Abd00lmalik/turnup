@@ -23,8 +23,12 @@ const queryClient = new QueryClient({
       /* Chain reads are cheap and change on every block; poll or refetch
          manually rather than aggressively refetching. */
       staleTime: 15_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
+      /* Bounded retries with TanStack's default exponential backoff
+         (1s, 2s, ...). Combined with the per-request timeout in
+         @/lib/gno/client, a stalled RPC becomes a rejected query that
+         surfaces an error UI with Retry - never an endless skeleton. */
+      retry: 2,
+      refetchOnWindowFocus: true,
     },
   },
 });

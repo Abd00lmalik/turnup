@@ -18,38 +18,99 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
   faucet via https://faucet.gno.land). Mainnet `gnoland-1` exists; no
   deployment has been made anywhere - Phase 3 is contract code + local tests
   only, per instructions.
-- **Current phase:** Phase 4.10 (real transaction confirmation + organizer
-  check-in QR + demo mode fully removed) - complete, same repo state as
-  Phase 4.9 plus this session's fixes. The user reported three live-app
-  problems: (1) event creation hung forever after Adena approval,
-  (2) reservation confirmation hung the same way, (3) the check-in QR
-  was not immediately available after creation. All three are fixed in
-  the frontend only - the deployed realm is untouched. The root cause
-  of (1)/(2) was the old confirmation gate (tm2 `waitForTransaction`
-  scans forward from the current height and misses txs Adena already
-  broadcast, so "confirmed" never became true and the UI spun forever);
-  it is replaced by polling the RPC `tx` endpoint by hash with a bounded
-  budget, reading the real deliver_tx result (committed / failed with
-  the realm panic / pending timeout), and the mutations now verify the
-  post-transaction on-chain state (new event discovered by ID, reservation
-  Active / CheckedIn) before invalidating the React Query caches. For
-  (3): creation now resolves with the REAL new event ID (diffing
-  EventsByOrganizer before/after), the success screen shows the
-  realm-issued QR immediately (Save PNG / Share / Copy, link to the
-  event page), and the manage page exposes it before and during the
-  window. Demo mode is REMOVED entirely (owner instruction: no mocks):
-  `src/lib/demo/` deleted, wallet context is wallet-only, the profile
-  mode toggle is gone, and the landing shows honest empty/error states
-  instead of a simulated dataset. 83/83 vitest, `tsc -b` clean,
-  `vite build` clean, and the full user journey was verified on Onyx
-  with REAL signed transactions (see "Live-network verification" in
-  Current status).
+- **Current phase:** Phase 4.11 (live discovery categories + reliability
+  overhaul + Google Maps places) - complete, same repo state as Phase
+  4.10 plus this session's fixes. The owner tested the deployed app and
+  reported three problems: (1) event discovery was not cleanly organized
+  from the real chain and could surface demo events, (2) the create form
+  had no Google Maps location autocomplete, (3) after creating an event
+  the app froze: pages showed only nav + headings + endless skeletons and
+  the Connect Wallet button stopped responding (owner screenshot of the
+  Home page confirmed both sections stuck on skeletons). Root causes
+  found and fixed in the frontend only (realm untouched): the discovery
+  read issued ONE RPC request PER EVENT (36 events = 37 requests, plus
+  37 more per wallet reservation scan - a burst that stalls behind the
+  browser's 6-connection-per-origin limit against the Onyx LB), the RPC
+  stack had NO timeout anywhere (a stalled request never rejects, so
+  React Query stayed "loading" forever = endless skeletons), Home had no
+  error/empty states at all, no page-level error boundary existed, and
+  the wallet connect flow had no bound (a hung Adena prompt left the
+  button at "Connecting" forever). Fixes: all chain reads are now
+  batched into chunked composite qeval expressions (one request per ~8
+  events; verified live: all 36 events in ~3s from 5 requests instead
+  of 37), every RPC request is bounded by a 12s abort signal installed
+  once around global fetch for the Gno RPC origin only, TanStack queries
+  retry twice with exponential backoff and refetch on window focus, the
+  per-event caches are primed from the list read, a PageErrorBoundary
+  around the app Outlet keeps navigation + wallet alive when a page
+  throws, the connect flow races a 45s timeout back to a clear error,
+  and Home/Explore/MySpots/EventDetail each render distinct
+  loading/loaded/empty/error+Retry states. Discovery is organized into
+  the three owner-required categories (Open / Check-in live / Ended)
+  computed from the contract status + timestamps
+  (`lib/events/categorize.ts`): a past-end but unsettled event is
+  "Ended · awaiting settlement" and is NEVER presented as settled, and a
+  past-cutoff event is badged "Reservations closed", never accepting.
+  Google Places Autocomplete (New) is integrated in the create form
+  (`@googlemaps/js-api-loader` v2 functional API +
+  `AutocompleteSuggestion.fetchAutocompleteSuggestions`; the legacy
+  Autocomplete widget is deprecated since 2025 and is NOT used): typing
+  shows real Google suggestions, selecting one stores the complete
+  formatted address (venue name + full address) in the realm's existing
+  location string field (zero contract changes; place ID and coordinates
+  are captured client-side for the preview), manual entry always remains
+  available, and event pages show a map preview iframe (no key needed)
+  plus a Google Maps directions link. The optional
+  `VITE_GOOGLE_MAPS_API_KEY` env var is documented in `.env.example`
+  and `web/README.md` with the exact owner setup steps (enable Maps
+  JavaScript API + Places API (New), HTTP referrer restrictions,
+  Vercel env var + redeploy). Preview mode returns as an explicitly
+  opt-in, banner-labeled browsing preview (Profile toggle; sample ids
+  in the 900 range; never a fallback for a failed read - failures show
+  error + Retry). 131/131 vitest (including live Onyx smoke tests,
+  opt-in via TURNUP_LIVE_SMOKE=1), tsc -b clean, vite build clean, and
+  the full browser verification below.
+
+  Phase 4.10 context (kept for history): the earlier reported hangs
+  after Adena approval (creation, reservation) were the tm2
+  `waitForTransaction` race, fixed by polling the RPC `tx` endpoint by
+  hash with a bounded budget and verifying post-transaction on-chain
+  state; the organizer check-in QR shows immediately after creation
+  (Save PNG / Share / Copy) and from the manage page.
 
 ## Current status
 
 **Completed and verified (gno v1.8.1, all tests green):**
 
-**Live-network verification of THIS session's fixes (2026-12-08, Onyx, no
+**Live-network verification of THIS session's fixes (2026-12-11, Onyx, no
+mocks):** (a) the batched discovery reads were verified against the
+deployed realm by opt-in smoke tests (`TURNUP_LIVE_SMOKE=1 npx vitest run
+src/lib/gno/views.live-scratch`): `fetchEventsLive` returns all 36 real
+events in ~3s from 5 chunked requests (previously 37 sequential requests)
+and agrees field-for-field with the single-event `EventView` read,
+including the owner's real event 36 (organizer g1fetl…ukgj, created
+through the production app). (b) Full browser verification of the
+production build served locally (vite preview), desktop 1440px + mobile
+390px, real Onyx data: Home renders the owner's event with the wallet
+disconnected empty state (the exact freeze screenshot scenario now shows
+content and states, not skeletons), Explore's three tabs classify the
+real events correctly (Open: event 36; Check-in live: honest empty state;
+Ended: the real Cancelled/Settled/past-end events), the detail page of
+event 36 loads fully with the map preview + directions link and the
+honest "Reservations are closed" state, event 34 (past end, not settled
+on-chain) shows "Ended · awaiting settlement" and never claims settled.
+(c) Failure drill: with ALL requests to the Onyx RPC aborted at the
+network layer, Home shows "Could not reach the chain" + a Retry button
+(never skeletons, never sample data), the Connect Wallet button still
+opens its dialog, and after unblocking the network, clicking Retry
+reloads the real event data. (d) Preview mode drill: the Profile toggle
+turns on the banner-labeled sample dataset on Home/Explore and turns off
+back to live data. Zero console/page errors across the whole session at
+both viewports; no horizontal overflow at 390px (screenshots in the
+sandbox: turnup-explore-open.png, turnup-ended-awaiting.png,
+turnup-mobile-event36.png, turnup-mobile-profile.png).
+
+**Phase 4.10 live verification (2026-12-08, Onyx, no
 mocks):** `scripts/e2e/onyx-journey.mjs` + `scripts/e2e/onyx-rotation.mjs`
 (sign with the owner-provided deployer key via `TURNUP_ORG_KEY` /
 `TURNUP_ORG_KEY_FILE`; the key never enters the repo) exercised the exact
@@ -258,6 +319,25 @@ repository, in terminal logs, or in this document).
 
 | Date (UTC) | File | Change | Why |
 |---|---|---|---|
+| 2026-12-11 | `web/src/lib/gno/client.ts` | one-time global fetch guard: every request to the Gno RPC origin is bounded by a 12s `AbortSignal.timeout` (stalled LB connections now reject instead of hanging forever) | root cause of the endless-skeleton freeze |
+| 2026-12-11 | `web/src/lib/gno/views.ts` | discovery + reservation reads are BATCHED into chunked composite qeval expressions (one request per ~8 events, address fields via `.String()`, per-event decode failures drop to null) | 37-75 request bursts stalled behind the browser connection limit |
+| 2026-12-11 | `web/src/lib/events/categorize.ts` (new) + test | pure classification Open / Check-in live / Ended from contract status + timestamps; ended-but-unsettled is "awaiting settlement", past-cutoff is "closed" | the three owner-required categories, never frontend assumptions |
+| 2026-12-11 | `web/src/main.tsx` | query retry: 2 with exponential backoff, refetch on window focus | failed reads recover instead of hanging |
+| 2026-12-11 | `web/src/hooks/useEvents.ts` | `useDiscovery`/`useEvent` serve the labeled preview dataset ONLY in preview mode (own cache keys); list reads prime the per-event caches | preview never contaminates live; detail pages open instantly |
+| 2026-12-11 | `web/src/lib/preview/` (new: PreviewProvider + previewData) + Profile toggle | opt-in, banner-labeled browsing preview (sample ids 900-range); never a fallback for failed reads | owner asked for a separate clearly-labeled demo preview |
+| 2026-12-11 | `web/src/components/app/PageErrorBoundary.tsx` (new) + test | render crash in any page is contained; nav + wallet stay interactive | one bad page must not blank the app |
+| 2026-12-11 | `web/src/lib/wallet/WalletProvider.tsx` + timeout test | the whole connect flow is bounded (45s race); a hung Adena prompt returns to disconnected with a clear message | "Connect wallet stopped responding" symptom |
+| 2026-12-11 | `web/src/components/app/QueryStates.tsx` (new) | shared SectionErrorState / SectionEmptyState / queryErrorMessage | distinct honest states everywhere |
+| 2026-12-11 | `web/src/features/home/HomePage.tsx` | What's on: loading only while genuinely loading, error + Retry, proper empty state, accepting-first ordering | the screenshot's endless skeletons |
+| 2026-12-11 | `web/src/features/explore/ExplorePage.tsx` | category tabs driven by classifyEvent (badges: Full / Reservations closed), error + Retry, per-category empty states, preview header note | three honest categories |
+| 2026-12-11 | `web/src/features/event/EventDetailPage.tsx` | invalid-id guard, distinct not-found vs error+Retry states, ended Outcome card (honest settlement text), venue map preview iframe + Google Maps directions link | detail reliability + venue identification |
+| 2026-12-11 | `web/src/features/myspots/MySpotsPage.tsx` | reservation-read error state with Retry | no silent skeletons |
+| 2026-12-11 | `web/src/lib/places/googlePlaces.ts` (new) + `LocationField.tsx` (new) + tests | Google Places Autocomplete (New) via @googlemaps/js-api-loader v2 (`fetchAutocompleteSuggestions` + `Place.fetchFields`); selecting a suggestion stores the complete formatted address; manual entry always available; API failures degrade gracefully | owner-requested Google Maps location selection |
+| 2026-12-11 | `web/src/features/create/CreateEventPage.tsx` + places test | LocationField replaces the plain location input; review shows the selected address + Google Maps link; the realm call receives the complete formatted address | the location is saved with the event |
+| 2026-12-11 | `web/src/features/profile/ProfilePage.tsx` | Preview mode toggle (labeled) + Google Maps configuration status row | explicit preview entry point |
+| 2026-12-11 | `web/.env.example`, `web/README.md` | `VITE_GOOGLE_MAPS_API_KEY` documented with the exact owner setup (enable Maps JS + Places New, HTTP referrer restrictions, Vercel env var + redeploy) and the Vercel table refreshed | owner deployment steps |
+| 2026-12-11 | `web/src/lib/gno/views.live-scratch.test.ts` (new) | opt-in live Onyx smoke of the batched reads (TURNUP_LIVE_SMOKE=1) | keep the batch path pinned to the real wire shape |
+| 2026-12-11 | `web/src/App.tsx`, `web/src/components/app/AppShell.tsx` | PreviewProvider wired app-wide; PreviewBanner on every app page; PageErrorBoundary around the Outlet | preview visibility + crash containment |
 | 2026-12-08 | `web/src/lib/gno/txhash.ts` (new) + test | tx hash normalization (Adena base64 <-> RPC hex) and realm failure-log parsing | the old gate could not watch wallet-broadcast txs |
 | 2026-12-08 | `web/src/lib/wallet/adena.ts` | `confirmTransaction` polls the RPC `tx` endpoint by hash (bounded 45s/2s; committed/failed/pending), prefers the real deliver_tx `Error.value` realm message, `TxExecutionError`/`TxPendingError` exported | broadcast != executed success; no infinite loading |
 | 2026-12-08 | `web/src/lib/gno/tx.ts` | `submitRealmTx` throws on failed execution / unconfirmed within budget; resolves only on committed+executed | UI can never show success for a failed tx |
@@ -674,6 +754,10 @@ shared QR cannot prove physical presence.
   - Phase 4.9 tip (`70686d4`, pushed, was the remote tip before this
     session's Phase 4.10): fix(web): live-by-default config + landing
     reads the realm from Onyx
+  - Phase 4.11 tip (this session): fix(web): live discovery categories,
+    reliability overhaul (batched+bounded chain reads, error states,
+    error boundary, wallet connect timeout) + Google Maps places
+    autocomplete - see the File change log above for the full list.
   - Phase 4.10 tip (`69c388a`, pushed 2026-12-08, verified on the
     remote via `git ls-remote`): fix(web): real transaction confirmation
     (poll deliver_tx by hash, no infinite loading) + organizer check-in

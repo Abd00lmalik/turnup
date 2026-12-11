@@ -1,11 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/lib/wallet/WalletProvider";
+import { usePreviewMode } from "@/lib/preview/PreviewProvider";
 import type { EventInfo, MyReservationInfo } from "@/lib/types";
 
 /**
- * Data hooks. Every read goes straight to the realm on Onyx via the
- * RPC read layer (`@/lib/gno/views`); nothing is simulated or cached
- * from any local dataset.
+ * Data hooks. Live reads go straight to the realm on Onyx via the RPC
+ * read layer (`@/lib/gno/views`); nothing is simulated or cached from
+ * any local dataset. The preview dataset is a separate, explicitly
+ * opt-in experience (`@/lib/preview`) and is NEVER served by these
+ * hooks unless the user turned Preview mode on - a failed RPC read
+ * surfaces an error, never sample data.
  */
 
 /**
@@ -19,20 +24,87 @@ function views(): Promise<typeof import("@/lib/gno/views")> {
   return viewsPromise;
 }
 
+/**
+ * Prime every per-event cache entry from a successful list read, so a
+ * detail page opened right after discovery (or right after creating an
+ * event) renders instantly instead of refetching.
+ */
+export function usePrimeEventCache(events: EventInfo[] | undefined) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!events) return;
+    for (const event of events) {
+      const existing = qc.getQueryData<EventInfo>(["event", event.id]);
+      /* Never overwrite fresher single reads; a stale preview entry is
+         fine, React Query refetches when the entry is older than
+         staleTime. */
+      if (!existing) {
+        qc.setQueryData(["event", event.id], event);
+      }
+    }
+  }, [events, qc]);
+}
+
+/** LIVE discovery: every event on the realm (never preview data). */
 export function useEvents() {
-  return useQuery<EventInfo[]>({
+  const query = useQuery<EventInfo[]>({
     queryKey: ["events"],
     queryFn: async () => (await views()).fetchEventsLive(),
     staleTime: 15_000,
   });
+  usePrimeEventCache(query.data);
+  return query;
+}
+
+/**
+ * Preview-aware discovery used by Home/Explore/Event detail: when
+ * Preview mode is on the labeled sample dataset is served (with its own
+ * cache key); when off - the default - this is exactly useEvents().
+ */
+export function useDiscovery() {
+  const { preview } = usePreviewMode();
+
+  const live = useQuery<EventInfo[]>({
+    queryKey: ["events"],
+    queryFn: async () => (await views()).fetchEventsLive(),
+    staleTime: 15_000,
+    enabled: !preview,
+  });
+
+  const previewQuery = useQuery<EventInfo[]>({
+    queryKey: ["preview-events"],
+    queryFn: async () => {
+      const { previewEvents } = await import("@/lib/preview/previewData");
+      return previewEvents();
+    },
+    staleTime: 30_000,
+    enabled: preview,
+  });
+
+  return preview ? previewQuery : live;
 }
 
 export function useEvent(eventId: number) {
-  return useQuery<EventInfo | undefined>({
+  const { preview } = usePreviewMode();
+
+  const live = useQuery<EventInfo | undefined>({
     queryKey: ["event", eventId],
     queryFn: async () => (await views()).fetchEventLive(eventId),
     staleTime: 15_000,
+    enabled: !preview,
   });
+
+  const previewQuery = useQuery<EventInfo | undefined>({
+    queryKey: ["preview-event", eventId],
+    queryFn: async () => {
+      const { previewEvents } = await import("@/lib/preview/previewData");
+      return previewEvents().find((e) => e.id === eventId);
+    },
+    staleTime: 30_000,
+    enabled: preview,
+  });
+
+  return preview ? previewQuery : live;
 }
 
 /** The connected wallet's reservations across all events. */
