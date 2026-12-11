@@ -1,17 +1,22 @@
 import { act, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCreateEvent, useReserve, useCheckIn } from "@/hooks/useMutations";
-import { Policy, ReservationState } from "@/lib/gno/constants";
+import {
+  useCreateEvent,
+  useReserve,
+  useCheckIn,
+  describeTxError,
+} from "@/hooks/useMutations";
+import { Policy } from "@/lib/gno/constants";
 import type { EventInfo } from "@/lib/types";
 
 /**
  * Live-mode mutation semantics: wallet approval is not success. The
- * mutations resolve only when the transaction is committed AND the
- * post-transaction state is verified (new event discovered / reservation
- * active / checked-in), with bounded polling for RPC nodes that lag the
- * commit. Failed execution and confirmation timeouts surface as errors
- * so the UI can never show success for a failed transaction.
+ * mutations resolve when the transaction is COMMITTED (the wallet's
+ * commit evidence first, the bounded RPC hash-confirmation as fallback)
+ * and the post-transaction state read is a short bounded smoothing pass.
+ * Failed execution and confirmation timeouts surface as errors so the
+ * UI can never show success for a failed transaction.
  */
 
 const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -19,6 +24,7 @@ const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 /* wallet context under test */
 const appState = {
   wallet: { status: "connected" as const, address: ORG },
+  refresh: vi.fn(),
 };
 vi.mock("@/lib/wallet/WalletProvider", () => ({
   useApp: () => appState,
@@ -49,7 +55,20 @@ import { adenaCallRealm, confirmTransaction } from "@/lib/wallet/adena";
 const mockCallRealm = vi.mocked(adenaCallRealm);
 const mockConfirm = vi.mocked(confirmTransaction);
 
-const HASH = "esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=";
+/** The hex form of the tx hash Adena reports (it returns base64/hex). */
+const HASH = "7ac3017c0200ff2e2e7c0706880f8ff34ea3cc3f1b9f4383d0367e7a6f2f0e6b";
+
+/** A wallet response that waited for the commit (Adena's real shape). */
+const COMMIT_EVIDENCE = {
+  hash: HASH,
+  height: 1_700_123,
+  checkTx: {},
+  deliverTx: { ResponseBase: { Error: null, Log: "msg:0,success:true" } },
+  broadcast: "commit" as const,
+};
+
+/** A wallet response that only relayed the transaction (hash only). */
+const SYNC_BROADCAST = { hash: HASH, height: 0, broadcast: "sync" as const };
 
 const createInput = {
   name: "Gno Builders Meetup",
@@ -110,7 +129,9 @@ function Probe() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  mockCallRealm.mockResolvedValue(HASH);
+  /* Default: the wallet only relayed the tx (hash-only), so the flows
+     exercise the bounded RPC confirmation fallback. */
+  mockCallRealm.mockResolvedValue(SYNC_BROADCAST);
   mockConfirm.mockResolvedValue({ status: "committed", height: 1_700_000 });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -201,18 +222,58 @@ describe("useCreateEvent (live)", () => {
     await vi.advanceTimersByTimeAsync(0);
     await expectation;
   });
+
+  it("confirms from the wallet's commit evidence without any RPC round-trip", async () => {
+    /* Adena waited for the block: hash + height + deliverTx. No RPC
+       confirmation is needed (degraded-RPC reliability). */
+    mockCallRealm.mockResolvedValue(COMMIT_EVIDENCE);
+    fetchOrganizerEventIdsLive.mockResolvedValue([1, 2]);
+    fetchEventLive.mockResolvedValue(eventView(7));
+    fetchOrganizerEventIdsLive
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValueOnce([1, 2, 7]);
+
+    const promise = hooks.create.mutateAsync(createInput);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(promise).resolves.toBe(7);
+    expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
+  it("ends in an honest UNKNOWN outcome when the wallet never reports back", async () => {
+    /* The 90s wallet bound lives inside adenaCallRealm (raced there and
+       tested in adena.test.ts); here it surfaces as AdenaSilentError. */
+    const { AdenaSilentError } = await import("@/lib/wallet/adena");
+    mockCallRealm.mockRejectedValue(new AdenaSilentError());
+
+    const promise = hooks.create.mutateAsync(createInput);
+    const expectation = expect(promise).rejects.toThrow(/did not report back/i);
+    await vi.advanceTimersByTimeAsync(0);
+    await expectation;
+    /* Nothing was resubmitted and no success was claimed. */
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+    expect(fetchEventLive).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a committed-but-failed deliverTx from the wallet evidence", async () => {
+    mockCallRealm.mockResolvedValue({
+      ...COMMIT_EVIDENCE,
+      deliverTx: {
+        ResponseBase: {
+          Error: { "@type": "/abci.StringError", value: "turnup: the event is full" },
+          Log: "",
+        },
+      },
+    });
+
+    const promise = hooks.create.mutateAsync(createInput);
+    const expectation = expect(promise).rejects.toThrow("turnup: the event is full");
+    await vi.advanceTimersByTimeAsync(0);
+    await expectation;
+  });
 });
 
 describe("useReserve (live)", () => {
-  it("commits, verifies the reservation is Active on-chain, then refreshes", async () => {
-    fetchReservationLive.mockResolvedValue({
-      eventId: 5,
-      state: ReservationState.Active,
-      depositUgnot: 5_000_000,
-      holder: ORG,
-      createdAt: 1,
-    });
-
+  it("commits and resolves immediately with the correct realm call shape", async () => {
     await act(async () => {
       const promise = hooks.reserve.mutateAsync({ eventId: 5, depositUgnot: 5_000_000 });
       await vi.advanceTimersByTimeAsync(0);
@@ -225,20 +286,24 @@ describe("useReserve (live)", () => {
         send: "5000000ugnot",
       }),
     );
-    expect(fetchReservationLive).toHaveBeenCalledWith(5, ORG);
   });
 
-  it("still resolves (tx committed) when the state read lags the commit", async () => {
-    /* every read misses the budget - the commit is the proof of success */
-    fetchReservationLive.mockResolvedValue(null);
+  it("resolves immediately on commit evidence even while chain reads fail (the display catches up later)", async () => {
+    /* A degraded RPC must never delay or fail a committed transaction:
+     the success is decided by the wallet's commit evidence alone. */
+    mockCallRealm.mockResolvedValue(COMMIT_EVIDENCE);
+    fetchReservationLive.mockRejectedValue(new Error("timeout"));
 
     await act(async () => {
       const promise = hooks.reserve.mutateAsync({ eventId: 5, depositUgnot: 5_000_000 });
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(0);
       await promise;
     });
 
-    expect(fetchReservationLive.mock.calls.length).toBeLessThanOrEqual(9);
+    /* no state-read pass in the critical path, and no RPC confirmation */
+    expect(fetchReservationLive).not.toHaveBeenCalled();
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(appState.refresh).toHaveBeenCalled();
   });
 
   it("rejects when execution failed (e.g. full event) and surfaces the realm message", async () => {
@@ -255,28 +320,19 @@ describe("useReserve (live)", () => {
 });
 
 describe("useCheckIn (live)", () => {
-  it("commits, verifies the checked-in state, then refreshes", async () => {
-    fetchReservationLive
-      .mockResolvedValueOnce(null) /* state not visible yet */
-      .mockResolvedValueOnce({
-        eventId: 5,
-        state: ReservationState.CheckedIn,
-        depositUgnot: 0,
-        holder: ORG,
-        createdAt: 1,
-        checkedInAt: 2,
-      });
-
+  it("commits and resolves immediately once the wallet reports the commit", async () => {
     await act(async () => {
       const promise = hooks.checkIn.mutateAsync({ eventId: 5, secret: "s3cret" });
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(0);
       await promise;
     });
 
     expect(mockCallRealm).toHaveBeenCalledWith(
       expect.objectContaining({ func: "CheckIn", args: ["5", "s3cret"] }),
     );
-    expect(fetchReservationLive).toHaveBeenCalledWith(5, ORG);
+    /* the deposit refund happened in the committed transaction itself;
+       the display refresh is a separate, non-blocking step */
+    expect(fetchReservationLive).not.toHaveBeenCalled();
   });
 
   it("rejects when the realm rejects the check-in (duplicate/invalid secret)", async () => {
@@ -291,5 +347,42 @@ describe("useCheckIn (live)", () => {
     );
     await vi.advanceTimersByTimeAsync(0);
     await expectation;
+  });
+});
+
+describe("describeTxError (shared outcome copy)", () => {
+  it("never phrases a pending transaction as a failure", () => {
+    const { TxPendingError } = { TxPendingError: class extends Error {
+      constructor(m?: string) { super(m); this.name = "TxPendingError"; }
+    } };
+    const outcome = describeTxError(new TxPendingError());
+    expect(outcome.tone).not.toBe("error");
+    expect(outcome.title).toMatch(/confirming/i);
+  });
+
+  it("never phrases a silent wallet as a failure", async () => {
+    const { AdenaSilentError } = await import("@/lib/wallet/adena");
+    const outcome = describeTxError(new AdenaSilentError());
+    expect(outcome.tone).toBe("warning");
+    expect(outcome.description).toMatch(/do not repeat/i);
+  });
+
+  it("surfaces an on-chain execution failure as an error with the realm message", async () => {
+    const { TxExecutionError } = await import("@/lib/wallet/adena");
+    const outcome = describeTxError(new TxExecutionError("turnup: the event is full"));
+    expect(outcome.tone).toBe("error");
+    expect(outcome.description).toBe("turnup: the event is full");
+  });
+
+  it("maps a wallet network timeout to a warning, not a failure", () => {
+    const outcome = describeTxError(new Error("The wallet network timed out"));
+    expect(outcome.tone).toBe("warning");
+    expect(outcome.description).toMatch(/check the event page/i);
+  });
+
+  it("falls back to a generic error for unknown failures", () => {
+    const outcome = describeTxError(new Error("boom"));
+    expect(outcome.tone).toBe("error");
+    expect(outcome.description).toBe("boom");
   });
 });

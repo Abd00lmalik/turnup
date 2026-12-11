@@ -19,6 +19,7 @@ import {
   useCancelEvent,
   useRotateSecret,
   useSettleEvent,
+  describeTxError,
 } from "@/hooks/useMutations";
 import { useNow } from "@/hooks/useNow";
 import { EventStatus } from "@/lib/gno/constants";
@@ -47,9 +48,11 @@ export function ManageEventPage() {
   const cancel = useCancelEvent();
   const settle = useSettleEvent();
 
+  /* Transaction outcomes carry precise copy: a pending or silent wallet
+     is NOT a failure (the tx may still land) - the toast tone says so. */
   const notifyError = (err: unknown) => {
-    const message = err instanceof Error ? err.message : "Something went wrong.";
-    toast({ tone: "error", title: "Request failed", description: message });
+    const { tone, title, description } = describeTxError(err);
+    toast({ tone, title, description });
   };
 
   if (isLoading) {

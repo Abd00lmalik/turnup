@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/app/StatCard";
 import { ReservationCard } from "@/components/app/ReservationCard";
+import { StaleDataNotice } from "@/components/app/QueryStates";
 import { Badge } from "@/components/ui/Badge";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useEvents, useMySpots } from "@/hooks/useEvents";
@@ -26,9 +27,14 @@ import { formatDateTime, formatGnot, shortAddress } from "@/lib/format";
 export function DashboardPage() {
   const navigate = useNavigate();
   const { wallet } = useApp();
-  const { data: events, isLoading: eventsLoading } = useEvents();
-  const { pairs, isLoading: spotsLoading } = useMySpots();
+  const eventsQuery = useEvents();
+  const { data: events, isLoading: eventsLoading } = eventsQuery;
+  const { pairs, isLoading: spotsLoading, error: spotsError } = useMySpots();
   const nowSec = useNow(60_000) / 1000;
+  /* A failed background refresh keeps both panels rendering; only a first
+     load with nothing loaded shows the retry error. */
+  const anyError = eventsQuery.isError || spotsError;
+  const nothingLoaded = !events && !pairs;
 
   /* ---- guest aggregates (display-only sums of contract-reported states) ---- */
   const guest = useMemo(() => {
@@ -243,12 +249,39 @@ export function DashboardPage() {
           One wallet, both sides: what you reserved and what you run.
         </p>
       </div>
-      <Tabs
-        items={[
-          { id: "guest", label: "Guest view", content: guestPanel },
-          { id: "organizer", label: "Organizer view", content: organizerPanel },
-        ]}
-      />
+      {anyError && !nothingLoaded && (
+        <StaleDataNotice
+          onRetry={() => {
+            void eventsQuery.refetch();
+          }}
+        />
+      )}
+      {anyError && nothingLoaded ? (
+        <div className="rounded-2xl border border-error/30 bg-surface p-6" role="alert">
+          <p className="font-display text-sm font-bold text-error">
+            The chain could not be read
+          </p>
+          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-ink-muted">
+            Your wallet and the chain are fine - this is a connection problem.
+            Retry in a moment.
+          </p>
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="secondary"
+            onClick={() => void eventsQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <Tabs
+          items={[
+            { id: "guest", label: "Guest view", content: guestPanel },
+            { id: "organizer", label: "Organizer view", content: organizerPanel },
+          ]}
+        />
+      )}
     </div>
   );
 }

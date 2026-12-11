@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import { StaleDataNotice } from "@/components/app/QueryStates";
 import { EventStatusBadge, ReservationStatusBadge } from "@/components/ui/StatusBadge";
 import { CountdownTimer } from "@/components/app/CountdownTimer";
 import { useApp } from "@/lib/wallet/WalletProvider";
@@ -18,6 +19,7 @@ import {
   useOfferTransfer,
   useReserve,
   useRevokeTransferOffer,
+  describeTxError,
   looksLikeAddress,
 } from "@/hooks/useMutations";
 import { useIncomingOffer } from "@/hooks/useEvents";
@@ -70,9 +72,11 @@ export function EventDetailPage() {
   /* Another holder may have offered their spot to this wallet. */
   const incomingOffer = useIncomingOffer(id);
 
+  /* Transaction outcomes carry precise copy: a pending or silent wallet
+     is NOT a failure (the tx may still land) - the toast tone says so. */
   const notifyError = (err: unknown) => {
-    const message = err instanceof Error ? err.message : "Something went wrong.";
-    toast({ tone: "error", title: "Request failed", description: message });
+    const { tone, title, description } = describeTxError(err);
+    toast({ tone, title, description });
   };
 
   const idIsInvalid = !Number.isInteger(id) || id <= 0;
@@ -98,8 +102,9 @@ export function EventDetailPage() {
     );
   }
 
-  if (isError) {
-    /* A failed read is retryable - never an endless skeleton. */
+  if (isError && !event) {
+    /* No data at all: a failed read is retryable - never an endless
+       skeleton. */
     return (
       <div className="mx-auto max-w-lg pt-10">
         <EmptyState
@@ -144,6 +149,9 @@ export function EventDetailPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
+      {/* A failed background refresh keeps the loaded event on screen. */}
+      {isError && event && <StaleDataNotice onRetry={() => void refetch()} />}
+
       {/* ---- header ---- */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

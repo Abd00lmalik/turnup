@@ -45,12 +45,22 @@ export function usePrimeEventCache(events: EventInfo[] | undefined) {
   }, [events, qc]);
 }
 
+/**
+ * How often live chain data re-reads in the background. Event lifecycle
+ * transitions (Open -> CheckInActive -> Settled, cutoffs passing) and
+ * capacity changes must appear on screen without a manual refresh -
+ * 20s keeps every page current while staying a single request per query
+ * (React Query pauses interval refetches while the tab is hidden).
+ */
+export const LIVE_REFETCH_INTERVAL_MS = 20_000;
+
 /** LIVE discovery: every event on the realm (never preview data). */
 export function useEvents() {
   const query = useQuery<EventInfo[]>({
     queryKey: ["events"],
     queryFn: async () => (await views()).fetchEventsLive(),
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
   });
   usePrimeEventCache(query.data);
   return query;
@@ -68,6 +78,7 @@ export function useDiscovery() {
     queryKey: ["events"],
     queryFn: async () => (await views()).fetchEventsLive(),
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
     enabled: !preview,
   });
 
@@ -91,6 +102,7 @@ export function useEvent(eventId: number) {
     queryKey: ["event", eventId],
     queryFn: async () => (await views()).fetchEventLive(eventId),
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
     enabled: !preview,
   });
 
@@ -118,6 +130,7 @@ export function useMyReservations() {
     },
     enabled: Boolean(wallet.address),
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
   });
 }
 
@@ -159,6 +172,7 @@ export function useEventQR(eventId: number, enabled = true) {
     queryFn: async () => (await views()).fetchEventQRLive(eventId),
     enabled,
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
   });
 }
 
@@ -176,5 +190,6 @@ export function useIncomingOffer(eventId: number) {
     },
     enabled: Boolean(wallet.address),
     staleTime: 15_000,
+    refetchInterval: LIVE_REFETCH_INTERVAL_MS,
   });
 }

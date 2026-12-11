@@ -6,9 +6,11 @@
 
 import {
   adenaCallRealm,
+  broadcastFailureMessage,
   confirmTransaction,
   TxExecutionError,
   TxPendingError,
+  type AdenaBroadcastResult,
   type RealmCall,
 } from "@/lib/wallet/adena";
 
@@ -25,24 +27,46 @@ export interface TxResult {
 /**
  * Execute + confirm a realm call.
  *
- * Wallet approval and broadcast are NOT proof of execution: the wallet
- * merely signed and relayed the transaction. This waits until the
- * transaction is committed in a block and checks its execution result:
+ * The wallet result is the first-class evidence: Adena's DoContract
+ * resolves only after it broadcast the transaction, and its success data
+ * carries the commit result (hash + height + deliverTx - see
+ * parseBroadcastData). When that evidence is present the transaction is
+ * already included in a block and its execution result is checked
+ * directly - no extra RPC round-trip, so a degraded Onyx RPC can no
+ * longer turn a successful transaction into an endless spinner.
+ *
+ * When the wallet returned only a hash (sync broadcast), the bounded
+ * RPC confirmation (confirmTransaction) is the fallback:
  *  - committed + executed  -> resolves with {confirmed: true}
  *  - committed + failed    -> throws TxExecutionError (realm panic message)
  *  - not observed in time  -> throws TxPendingError (may still land;
  *                             callers must not claim success)
- * A rejection inside the wallet propagates as AdenaError.
+ * A rejection inside the wallet propagates as AdenaError; a wallet that
+ * never answers within its bound propagates AdenaSilentError (UNKNOWN -
+ * never a reason to resubmit).
  */
 export async function submitRealmTx(call: RealmCall): Promise<TxResult> {
-  const hash = await adenaCallRealm(call);
-  if (!hash) {
+  const sent: AdenaBroadcastResult = await adenaCallRealm(call);
+
+  /* Evidence path: the wallet waited for the commit and reported
+     deliver_tx. Check the execution result it carried. */
+  if (sent.broadcast === "commit") {
+    const failure = broadcastFailureMessage(sent.deliverTx);
+    if (failure) {
+      throw new TxExecutionError(failure);
+    }
+    return { confirmed: true, hash: sent.hash, height: sent.height };
+  }
+
+  if (!sent.hash) {
     throw new TxPendingError(
       "The wallet submitted the transaction but returned no hash to watch. " +
         "Check the event again in a moment.",
     );
   }
-  const outcome = await confirmTransaction(hash);
+
+  /* Fallback path: hash only - watch the chain. */
+  const outcome = await confirmTransaction(sent.hash);
   if (outcome.status === "failed") {
     throw new TxExecutionError(outcome.message);
   }
@@ -52,7 +76,7 @@ export async function submitRealmTx(call: RealmCall): Promise<TxResult> {
         "check again shortly.",
     );
   }
-  return { confirmed: true, hash, height: outcome.height };
+  return { confirmed: true, hash: sent.hash, height: outcome.height };
 }
 
 /* ---- callers (argument strings mirror the Gno signatures) ---- */

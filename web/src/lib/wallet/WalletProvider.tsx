@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -38,6 +39,12 @@ export interface AppContextApi {
    */
   connect: () => Promise<void>;
   disconnect: () => void;
+  /**
+   * Re-read the connected account immediately (balance after a
+   * transaction, account switches). Bounded and best-effort; the 8s
+   * poll would catch it anyway - this just removes the lag.
+   */
+  refresh: () => void;
 }
 
 const AppContext = createContext<AppContextApi | null>(null);
@@ -111,6 +118,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWallet({ status: "disconnected" });
   }, []);
 
+  /* The account-change poll body, reused by the interval and by refresh(). */
+  const pollRef = useRef<(() => Promise<void>) | null>(null);
+  pollRef.current = async () => {
+    try {
+      const { adenaPollAccount, isSessionEndingError } =
+        await import("@/lib/wallet/adena");
+
+      let summary: Awaited<ReturnType<typeof adenaPollAccount>>;
+      try {
+        summary = await adenaPollAccount();
+      } catch (err) {
+        if (isSessionEndingError(err)) {
+          setWallet({
+            status: "disconnected",
+            error: err instanceof Error ? err.message : "Wallet session ended.",
+          });
+        }
+        return;
+      }
+
+      setWallet((w) => {
+        if (w.status !== "connected") return w;
+        if (!summary) {
+          return {
+            status: "disconnected" as const,
+            error: "No account found in Adena. Create or restore one, then reconnect.",
+          };
+        }
+        return w.address === summary.address &&
+          w.balanceUgnot === summary.balanceUgnot
+          ? w
+          : {
+              ...w,
+              address: summary.address,
+              balanceUgnot: summary.balanceUgnot,
+              chainId: summary.chainId,
+            };
+      });
+    } catch {
+      /* Import/iteration failure: retry on the next tick. */
+    }
+  };
+
+  /** Immediate account re-read (used right after a committed transaction). */
+  const refresh = useCallback(() => {
+    void pollRef.current?.();
+  }, []);
+
   /* Reflect live mode on <html>. */
   useEffect(() => {
     document.documentElement.dataset.mode = "live";
@@ -133,49 +188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const tick = async () => {
       if (cancelled) return;
-      try {
-        const { adenaPollAccount, isSessionEndingError } =
-          await import("@/lib/wallet/adena");
-
-        let summary: Awaited<ReturnType<typeof adenaPollAccount>>;
-        try {
-          summary = await adenaPollAccount();
-        } catch (err) {
-          /* Uninstalled / locked / account gone / wrong chain: the session
-             is over. Anything else (busy prompt, hiccup) is transient. */
-          if (!cancelled && isSessionEndingError(err)) {
-            setWallet({
-              status: "disconnected",
-              error: err instanceof Error ? err.message : "Wallet session ended.",
-            });
-          }
-          return;
-        }
-
-        if (cancelled) return;
-        if (!summary) {
-          setWallet({
-            status: "disconnected",
-            error:
-              "No account found in Adena. Create or restore one, then reconnect.",
-          });
-          return;
-        }
-
-        setWallet((w) =>
-          w.address === summary.address &&
-          w.balanceUgnot === summary.balanceUgnot
-            ? w
-            : {
-                ...w,
-                address: summary.address,
-                balanceUgnot: summary.balanceUgnot,
-                chainId: summary.chainId,
-              },
-        );
-      } catch {
-        /* Import/iteration failure: retry on the next tick. */
-      }
+      await pollRef.current?.();
     };
 
     const id = window.setInterval(() => void tick(), ACCOUNT_POLL_MS);
@@ -190,8 +203,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       wallet,
       connect,
       disconnect,
+      refresh,
     }),
-    [wallet, connect, disconnect],
+    [wallet, connect, disconnect, refresh],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

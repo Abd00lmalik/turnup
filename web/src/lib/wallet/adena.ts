@@ -228,6 +228,36 @@ export interface RealmCall {
   gasWanted?: number;
 }
 
+/** Shape of one tx result (check_tx / deliver_tx) as wallets report it. */
+export interface DeliverTxLike {
+  ResponseBase?: {
+    Error?: { value?: unknown; Value?: unknown } | string | null;
+    Log?: string;
+  } | null;
+  Error?: unknown;
+  Log?: string;
+}
+
+/**
+ * Everything the wallet reported about one broadcast. Adena's DoContract
+ * success data is a BroadcastTxCommitResult (hash, height, checkTx,
+ * deliverTx - the wallet broadcasts and waits for the commit; verified
+ * against the Adena extension source and docs). Depending on the wallet
+ * build the keys arrive snake_case or camelCase, and older builds return
+ * a bare hash string: all shapes are accepted.
+ */
+export interface AdenaBroadcastResult {
+  /** Lowercase hex ("" when the wallet returned no usable hash). */
+  hash: string;
+  /** Inclusion height, 0 when the wallet reported none. */
+  height: number;
+  checkTx?: DeliverTxLike;
+  /** Present only when the wallet waited for the commit. */
+  deliverTx?: DeliverTxLike;
+  /** commit = wallet waited for the block; sync = hash only; unknown = no hash. */
+  broadcast: "commit" | "sync" | "unknown";
+}
+
 /** Build one /vm.m_call message for a realm entry point. */
 function mCallMessage(caller: string, call: RealmCall) {
   return {
@@ -242,36 +272,125 @@ function mCallMessage(caller: string, call: RealmCall) {
   };
 }
 
-function extractHash(data: unknown): string {
-  if (typeof data === "string") return data;
-  if (data && typeof data === "object") {
-    const d = data as { hash?: string; txHash?: string; tx_hash?: string };
-    if (typeof d.hash === "string") return d.hash;
-    if (typeof d.txHash === "string") return d.txHash;
-    if (typeof d.tx_hash === "string") return d.tx_hash;
+function pickField<T>(data: Record<string, unknown>, ...names: string[]): T | undefined {
+  for (const n of names) {
+    const v = data[n];
+    if (v !== undefined && v !== null) return v as T;
   }
-  return "";
+  return undefined;
 }
 
 /**
- * Sign and broadcast one realm call. Returns the transaction hash when
- * Adena reports one. A `code 0` response means the wallet submitted the
- * transaction - it is NOT yet on-chain confirmation (callers use
- * confirmTransaction for that).
+ * Normalize the wallet's DoContract `data` into the broadcast result.
+ * - object with hash + height + deliverTx  -> commit evidence
+ * - object with a hash only                -> sync broadcast (hash to watch)
+ * - bare string                            -> a hash of unknown mode
  */
-export async function adenaCallRealm(call: RealmCall): Promise<string> {
-  const adena = requireAdena();
-  const account = await adenaGetAccount();
-  if (!account?.address) throw new Error("Adena returned no account.");
+export function parseBroadcastData(raw: unknown): AdenaBroadcastResult {
+  if (typeof raw === "string" && raw.trim()) {
+    return { hash: normalizeTxHash(raw), height: 0, broadcast: "unknown" };
+  }
+  if (!raw || typeof raw !== "object") {
+    return { hash: "", height: 0, broadcast: "unknown" };
+  }
+  const data = raw as Record<string, unknown>;
+  const hashRaw =
+    pickField<string>(data, "hash", "txHash", "tx_hash", "txhash", "transactionHash") ?? "";
+  const hash = normalizeTxHash(hashRaw);
+  const heightRaw = pickField<string | number>(data, "height");
+  const height = Number(heightRaw ?? 0) || 0;
+  const checkTx = pickField<DeliverTxLike>(data, "checkTx", "check_tx");
+  const deliverTx = pickField<DeliverTxLike>(data, "deliverTx", "deliver_tx");
+  const hasCommitEvidence = Boolean(deliverTx && height > 0);
+  return {
+    hash,
+    height,
+    checkTx,
+    deliverTx,
+    broadcast: hasCommitEvidence ? "commit" : hash ? "sync" : "unknown",
+  };
+}
 
-  const res = await adena.DoContract({
-    messages: [mCallMessage(account.address, call)],
-    gasFee: 1,
-    gasWanted: call.gasWanted ?? 3_000_000,
+/**
+ * Thrown when the wallet never answers a request inside the bound. The
+ * transaction may still have been signed, broadcast or even committed:
+ * callers must report an UNKNOWN state and must never auto-resubmit.
+ */
+export class AdenaSilentError extends Error {
+  constructor() {
+    super(
+      "The wallet did not report back in time. The approval may still be " +
+        "processing on-chain - check the event page in a moment before " +
+        "trying again.",
+    );
+    this.name = "AdenaSilentError";
+  }
+}
+
+/** Hard ceiling for one wallet request (sign + broadcast + commit wait). */
+export const WALLET_TX_TIMEOUT_MS = 90_000;
+
+function rejectAfter<T>(ms: number, make: () => T): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    setTimeout(() => reject(make()), ms);
   });
+}
+
+/** The user-facing failure inside a deliver_tx the wallet reported. */
+export function broadcastFailureMessage(tx: DeliverTxLike | undefined): string | null {
+  if (!tx || typeof tx !== "object") return null;
+  const base = tx.ResponseBase;
+  const err = base?.Error ?? tx.Error;
+  if (typeof err === "string" && err.trim()) return err.trim();
+  if (err && typeof err === "object") {
+    const value = (err as { value?: unknown; Value?: unknown }).value ??
+      (err as { Value?: unknown }).Value;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  const log = base?.Log ?? tx.Log;
+  if (typeof log === "string" && /success:false/i.test(log)) {
+    return parseRealmFailureLog(log);
+  }
+  return null;
+}
+
+/**
+ * Sign and broadcast one realm call through Adena.
+ *
+ * BOUNDED: the extension's answer can stall indefinitely when the chain
+ * RPC behind the wallet is degraded (Onyx outages) - the reported
+ * production freeze. The whole request (account read + prompt + broadcast
+ * + commit wait) is raced against WALLET_TX_TIMEOUT_MS; on expiry the
+ * result is UNKNOWN (AdenaSilentError), never a claimed success or
+ * failure, and never a reason to resubmit.
+ *
+ * A code 0 response means the wallet relayed the transaction. When it
+ * carries commit evidence (height + deliverTx) the transaction is
+ * already included in a block - that evidence is returned so callers do
+ * not need a second, RPC-bound confirmation round-trip.
+ */
+export async function adenaCallRealm(
+  call: RealmCall,
+): Promise<AdenaBroadcastResult> {
+  const adena = requireAdena();
+
+  const run = async (): Promise<AdenaResponse> => {
+    const account = await adenaGetAccount();
+    if (!account?.address) throw new Error("Adena returned no account.");
+    return adena.DoContract({
+      messages: [mCallMessage(account.address, call)],
+      gasFee: 1,
+      gasWanted: call.gasWanted ?? 3_000_000,
+    });
+  };
+
+  const res = await Promise.race([
+    run(),
+    rejectAfter(WALLET_TX_TIMEOUT_MS, () => new AdenaSilentError()),
+  ]);
 
   if (res.code !== 0) throw new AdenaError(res);
-  return extractHash(res.data);
+  return parseBroadcastData(res.data);
 }
 
 /* ------------------------------------------------------------------ */

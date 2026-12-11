@@ -19,6 +19,7 @@ import type { EventInfo } from "@/lib/types";
 const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 const appState = {
+  refresh: vi.fn(),
   wallet: { status: "connected" as const, address: ORG },
 };
 vi.mock("@/lib/wallet/WalletProvider", () => ({
@@ -53,7 +54,8 @@ vi.mock("qrcode", () => ({
   },
 }));
 
-const HASH = "esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=";
+/* The mocked wallet returns the already-normalized hex hash. */
+const HASH = "7ac3017c0200ff2e2e7c0706880f8ff34ea3cc3f1b9f4383d0367e7a6f2f0e6b";
 const QR_PAYLOAD = "turnup://checkin/7/tu-livedemosecr";
 
 /** Build the event view the realm would return, from the submitted args. */
@@ -126,7 +128,7 @@ async function fillAndSubmit() {
 }
 
 beforeEach(() => {
-  adenaCallRealm.mockReset().mockResolvedValue(HASH);
+  adenaCallRealm.mockReset().mockResolvedValue({ hash: "7ac3017c0200ff2e2e7c0706880f8ff34ea3cc3f1b9f4383d0367e7a6f2f0e6b", height: 0, broadcast: "sync" as const });
   confirmTransaction.mockReset().mockResolvedValue({ status: "committed", height: 1_700_000 });
   fetchOrganizerEventIdsLive
     .mockResolvedValueOnce([1, 2]) /* pre-submit snapshot */

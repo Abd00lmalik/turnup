@@ -9,6 +9,7 @@ import { ReservationCard } from "@/components/app/ReservationCard";
 import {
   SectionErrorState,
   SectionEmptyState,
+  StaleDataNotice,
   queryErrorMessage,
 } from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
@@ -137,41 +138,53 @@ export function HomePage() {
           </Link>
         </div>
 
-        {events.isLoading ? (
+        {(events.isLoading || events.isError) && !events.data ? (
           /* Initial load only: a cached read (staleTime window) shows
              content immediately instead of skeletons. */
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
-        ) : events.isError ? (
-          /* A failed read is an honest error with a retry - never an
-             endless skeleton and never sample data. */
-          <div className="mt-3">
-            <SectionErrorState
-              description={queryErrorMessage(events.error)}
-              onRetry={() => void events.refetch()}
-            />
-          </div>
-        ) : openPhase.length === 0 ? (
-          <div className="mt-3">
-            <SectionEmptyState
-              title="No open events right now"
-              description="Nothing is accepting reservations at the moment. Check the other categories on Explore, or host the next one yourself."
-              action={
-                <Button size="sm" onClick={() => navigate("/app/create")}>
-                  Create an event
-                </Button>
-              }
-            />
-          </div>
+          events.isLoading ? (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <SkeletonCard />
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+          ) : (
+            /* First load failed with nothing to show: an honest error with
+               a retry - never an endless skeleton and never sample data. */
+            <div className="mt-3">
+              <SectionErrorState
+                description={queryErrorMessage(events.error)}
+                onRetry={() => void events.refetch()}
+              />
+            </div>
+          )
         ) : (
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {openPhase.map(({ event }) => (
-              <EventCard key={event.id} event={event} />
-            ))}
-          </div>
+          <>
+            {/* A failed background refresh keeps the loaded events. */}
+            {events.isError && (
+              <div className="mt-3">
+                <StaleDataNotice onRetry={() => void events.refetch()} />
+              </div>
+            )}
+            {openPhase.length === 0 ? (
+              <div className="mt-3">
+                <SectionEmptyState
+                  title="No open events right now"
+                  description="Nothing is accepting reservations at the moment. Check the other categories on Explore, or host the next one yourself."
+                  action={
+                    <Button size="sm" onClick={() => navigate("/app/create")}>
+                      Create an event
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {openPhase.map(({ event }) => (
+                  <EventCard key={event.id} event={event} />
+                ))}
+              </div>
+            )}
+          </>
         )}
         {!events.isLoading && !events.isError && acceptingCount > 0 && (
           <p className="mt-3 text-[13px] text-ink-muted">

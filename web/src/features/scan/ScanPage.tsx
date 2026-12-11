@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
-import { useCheckIn } from "@/hooks/useMutations";
+import { useCheckIn, describeTxError } from "@/hooks/useMutations";
 import { parseCheckInPayload } from "@/lib/gno/qr";
 
 /**
@@ -59,14 +59,18 @@ export function ScanPage() {
           toast({ tone: "success", title: "Checked in" });
         },
         onError: (err) => {
-          const message =
-            err instanceof Error ? err.message : "Something went wrong.";
-          setLastResult({
-            ok: false,
-            title: "Check-in failed",
-            description: message,
-          });
-          handledRef.current = null;
+          /* Precise outcome copy: pending / silent wallet is NOT a failure.
+             A definite failure shows the persistent banner (as before);
+             unknown outcomes stay transient (toast) so the user checks
+             My Spots instead of rescanning (which could double-book the
+             check-in). */
+          const { tone, title, description } = describeTxError(err);
+          if (tone === "error") {
+            setLastResult({ ok: false, title: "Check-in failed", description });
+            handledRef.current = null;
+          } else {
+            toast({ tone, title, description });
+          }
         },
       });
     },

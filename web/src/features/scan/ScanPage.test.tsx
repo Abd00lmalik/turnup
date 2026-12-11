@@ -19,9 +19,13 @@ const appState = {
 vi.mock("@/lib/wallet/WalletProvider", () => ({ useApp: () => appState }));
 
 const checkInMutate = vi.fn();
-vi.mock("@/hooks/useMutations", () => ({
-  useCheckIn: () => ({ mutate: checkInMutate, isPending: false }),
-}));
+vi.mock("@/hooks/useMutations", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/hooks/useMutations")>();
+  return {
+    ...actual,
+    useCheckIn: () => ({ mutate: checkInMutate, isPending: false }),
+  };
+});
 
 beforeEach(() => {
   checkInMutate.mockClear();

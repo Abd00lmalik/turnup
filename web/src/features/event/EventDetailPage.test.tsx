@@ -24,16 +24,21 @@ vi.mock("@/lib/wallet/WalletProvider", () => ({ useApp: () => appState }));
 /* mutation hooks mocked at their page-facing surface */
 const reserveMutate = vi.fn();
 let reservePending = false;
-vi.mock("@/hooks/useMutations", () => ({
-  useReserve: () => ({
-    mutate: reserveMutate,
-    isPending: reservePending,
-  }),
-  useAcceptTransfer: () => ({ isPending: false, mutate: vi.fn() }),
-  useOfferTransfer: () => ({ isPending: false, mutate: vi.fn() }),
-  useRevokeTransferOffer: () => ({ isPending: false, mutate: vi.fn() }),
-  looksLikeAddress: (a: string) => /^g1[a-z0-9]{38}$/.test(a),
-}));
+/* mutation hooks mocked at their page-facing surface; describeTxError is
+   the real classifier so outcome copy stays honest in these tests too */
+vi.mock("@/hooks/useMutations", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/hooks/useMutations")>();
+  return {
+    ...actual,
+    useReserve: () => ({
+      mutate: reserveMutate,
+      isPending: reservePending,
+    }),
+    useAcceptTransfer: () => ({ isPending: false, mutate: vi.fn() }),
+    useOfferTransfer: () => ({ isPending: false, mutate: vi.fn() }),
+    useRevokeTransferOffer: () => ({ isPending: false, mutate: vi.fn() }),
+  };
+});
 
 beforeEach(() => {
   reserveMutate.mockClear();

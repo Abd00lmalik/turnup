@@ -3,7 +3,11 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { ReservationCard } from "@/components/app/ReservationCard";
-import { SectionErrorState, queryErrorMessage } from "@/components/app/QueryStates";
+import {
+  SectionErrorState,
+  StaleDataNotice,
+  queryErrorMessage,
+} from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useMyReservations, useMySpots } from "@/hooks/useEvents";
 import { ReservationState } from "@/lib/gno/constants";
@@ -49,7 +53,9 @@ export function MySpotsPage() {
         </p>
       </div>
 
-      {reservations.isError ? (
+      {/* First load failure with nothing to show: retryable error. A
+          failed background refresh keeps the list below. */}
+      {reservations.isError && !reservations.data ? (
         <SectionErrorState
           description={queryErrorMessage(reservations.error)}
           onRetry={() => void reservations.refetch()}
@@ -61,6 +67,9 @@ export function MySpotsPage() {
         </div>
       ) : pairs && pairs.length > 0 ? (
         <>
+          {reservations.isError && (
+            <StaleDataNotice onRetry={() => void reservations.refetch()} />
+          )}
           <section aria-labelledby="active-spots">
             <h2
               id="active-spots"

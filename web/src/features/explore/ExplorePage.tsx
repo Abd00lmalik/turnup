@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/Input";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
 import { EventCard } from "@/components/app/EventCard";
+import { StaleDataNotice } from "@/components/app/QueryStates";
 import { useDiscovery } from "@/hooks/useEvents";
 import { classifyEvent, type EventCategory } from "@/lib/events/categorize";
 import { useNow } from "@/hooks/useNow";
@@ -106,67 +107,75 @@ export function ExplorePage() {
         </div>
       </div>
 
-      {events.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-        </div>
-      ) : events.isError ? (
-        <div className="grid gap-4">
-          <div className="rounded-2xl border border-error/30 bg-surface p-6" role="alert">
-            <p className="font-display text-sm font-bold text-error">
-              The chain could not be read
-            </p>
-            <p className="mt-1 max-w-md text-[13px] leading-relaxed text-ink-muted">
-              {events.error instanceof Error
-                ? events.error.message
-                : "Unexpected chain read error."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void events.refetch()}
-              className="mt-3 inline-flex h-9 items-center rounded-lg border border-border-strong bg-surface px-3.5 font-display text-sm font-semibold text-ink shadow-card transition-colors hover:bg-cream"
-            >
-              Retry
-            </button>
+      {(events.isLoading || events.isError) && !events.data ? (
+        events.isLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-8 text-center">
-          <p className="font-display text-[15px] font-bold text-ink">
-            {query ? "No events match" : `No ${filters.find((f) => f.id === filter)?.label.toLowerCase()} events`}
-          </p>
-          <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">
-            {query
-              ? "Try a different search, or switch the filter."
-              : filter === "open"
-                ? "Nothing is accepting reservations right now. Check back soon or host the next one."
-                : filter === "checkin"
-                  ? "No check-in window is live right now. Organizers open them during their events."
-                  : "No events have ended yet."}
-          </p>
-        </div>
+        ) : (
+          <div className="grid gap-4">
+            <div className="rounded-2xl border border-error/30 bg-surface p-6" role="alert">
+              <p className="font-display text-sm font-bold text-error">
+                The chain could not be read
+              </p>
+              <p className="mt-1 max-w-md text-[13px] leading-relaxed text-ink-muted">
+                {events.error instanceof Error
+                  ? events.error.message
+                  : "Unexpected chain read error."}
+              </p>
+              <button
+                type="button"
+                onClick={() => void events.refetch()}
+                className="mt-3 inline-flex h-9 items-center rounded-lg border border-border-strong bg-surface px-3.5 font-display text-sm font-semibold text-ink shadow-card transition-colors hover:bg-cream"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )
       ) : (
         <>
-          <p className="text-[13px] text-ink-muted">
-            <span className="num font-semibold text-ink">{visible.length}</span>{" "}
-            {visible.length === 1 ? "event" : "events"}
-            {filter === "open" && " · reservations open while spots remain"}
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {visible.map(({ event, cls }) => (
-              <div key={event.id} className="space-y-2">
-                <EventCard event={event} />
-                {filter === "open" && cls.availability === "full" && (
-                  <Badge tone="neutral">Full · transfers may still move spots</Badge>
-                )}
-                {filter === "open" && cls.availability === "closed" && (
-                  <Badge tone="neutral">Reservations closed · awaiting the event</Badge>
-                )}
+          {/* A failed background refresh keeps the loaded events. */}
+          {events.isError && <StaleDataNotice onRetry={() => void events.refetch()} />}
+          {visible.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-8 text-center">
+              <p className="font-display text-[15px] font-bold text-ink">
+                {query ? "No events match" : `No ${filters.find((f) => f.id === filter)?.label.toLowerCase()} events`}
+              </p>
+              <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">
+                {query
+                  ? "Try a different search, or switch the filter."
+                  : filter === "open"
+                    ? "Nothing is accepting reservations right now. Check back soon or host the next one."
+                    : filter === "checkin"
+                      ? "No check-in window is live right now. Organizers open them during their events."
+                      : "No events have ended yet."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="text-[13px] text-ink-muted">
+                <span className="num font-semibold text-ink">{visible.length}</span>{" "}
+                {visible.length === 1 ? "event" : "events"}
+                {filter === "open" && " · reservations open while spots remain"}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.map(({ event, cls }) => (
+                  <div key={event.id} className="space-y-2">
+                    <EventCard event={event} />
+                    {filter === "open" && cls.availability === "full" && (
+                      <Badge tone="neutral">Full · transfers may still move spots</Badge>
+                    )}
+                    {filter === "open" && cls.availability === "closed" && (
+                      <Badge tone="neutral">Reservations closed · awaiting the event</Badge>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </>
       )}
     </div>

@@ -57,6 +57,31 @@ export function SectionEmptyState({
   );
 }
 
+/**
+ * A background refresh failed but previously loaded data is still on
+ * screen. The content STAYS (a failed re-read must never blank a page
+ * the user is looking at - the reported event-transition blanking); this
+ * slim notice explains the numbers may be a moment old and offers Retry.
+ */
+export function StaleDataNotice({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-soft px-4 py-2.5"
+    >
+      <p className="text-[13px] font-medium text-warning-strong">
+        Live refresh paused - the chain is slow to answer. Showing the last
+        known state.
+      </p>
+      {onRetry && (
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** Map a TanStack Query error to the friendly message shown above. */
 export function queryErrorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);

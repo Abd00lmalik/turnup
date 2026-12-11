@@ -60,9 +60,10 @@ let eventQuery: {
   error: Error | null;
   refetch: ReturnType<typeof vi.fn>;
 };
+let spots: unknown[] = [];
 vi.mock("@/hooks/useEvents", () => ({
   useEvent: () => eventQuery,
-  useMySpots: () => ({ pairs: [] }),
+  useMySpots: () => ({ pairs: spots }),
   useIncomingOffer: () => ({ data: null }),
 }));
 
@@ -83,6 +84,7 @@ function ui(path: string) {
 }
 
 beforeEach(() => {
+  spots = [];
   eventQuery = {
     data: event({}),
     isLoading: false,
@@ -161,5 +163,50 @@ describe("EventDetailPage reliability", () => {
     render(ui("/app/events/12"));
 
     expect(screen.getByText(/settled · 3 checked in/i)).toBeInTheDocument();
+  });
+});
+
+describe("EventDetailPage during lifecycle transitions (no blanking)", () => {
+  it("keeps the loaded event on screen when a background refresh fails - only a notice, never a blank page", () => {
+    /* The reported bug: the event page went blank exactly when its
+       scheduled time arrived (a focus/interval refetch hit a degraded
+       RPC). Loaded data must survive the failed refetch. */
+    eventQuery.data = event({ status: EventStatus.CheckInActive });
+    eventQuery.isError = true;
+    eventQuery.error = new Error("The operation was aborted due to timeout");
+
+    render(ui("/app/events/12"));
+
+    /* the content is still there... */
+    expect(screen.getByText("Kano Meetup")).toBeInTheDocument();
+    expect(screen.getByText(/check-in is live/i)).toBeInTheDocument();
+    /* ...with the honest stale notice, */
+    expect(screen.getByText(/live refresh paused/i)).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    fireEvent.click(retry);
+    expect(eventQuery.refetch).toHaveBeenCalled();
+  });
+
+  it("shows the check-in interface for an active reservation once the contract activates check-in", () => {
+    eventQuery.data = event({ status: EventStatus.CheckInActive });
+    spots = [
+      {
+        reservation: {
+          eventId: 12,
+          state: 1 /* ReservationState.Active */,
+          depositUgnot: 5_000_000,
+          holder: GUEST,
+          createdAt: 1,
+        },
+        event: event({ status: EventStatus.CheckInActive }),
+      },
+    ];
+    render(ui("/app/events/12"));
+
+    expect(screen.getByText(/check-in is live/i)).toBeInTheDocument();
+    expect(screen.getByText(/scan the event qr/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /scan to check in/i }),
+    ).toBeInTheDocument();
   });
 });

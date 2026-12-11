@@ -5,7 +5,7 @@ import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
 import { usePreviewMode } from "@/lib/preview/PreviewProvider";
 import { CHAIN_ID, GNO_RPC_URL, REALM_PATH, GOOGLE_MAPS_API_KEY } from "@/lib/config";
-import { copyText, formatGnot } from "@/lib/format";
+import { copyText, formatGnot, shortAddress } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
 /** Profile - wallet, network and about. */
@@ -29,28 +29,31 @@ export function ProfilePage() {
 
       {/* ---- wallet card ---- */}
       <Card className="p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
+        {/* min-w-0 down the chain lets the full g1 address wrap inside
+            the card instead of pushing the Disconnect button off-screen
+            (reported on ~360px phones). */}
+        <div className="flex items-start justify-between gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
               <LogoMark size={24} variant="filled" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-display text-base font-bold text-ink">Wallet</h2>
               {wallet.address ? (
                 <button
                   type="button"
-                  className="num mt-0.5 text-[13px] font-semibold text-accent-deep underline decoration-accent/40 underline-offset-4"
+                  className="num mt-0.5 block max-w-full text-left text-[13px] font-semibold text-accent-deep underline decoration-accent/40 underline-offset-4"
                   onClick={async () => {
                     const ok = await copyText(wallet.address!);
                     toast(
                       ok
-                        ? { tone: "success", title: "Address copied" }
+                        ? { tone: "success", title: "Full address copied" }
                         : { tone: "error", title: "Copy failed" },
                     );
                   }}
-                  title="Copy full address"
+                  title={`Copy full address: ${wallet.address}`}
                 >
-                  {wallet.address}
+                  {shortAddress(wallet.address)}
                 </button>
               ) : (
                 <p className="mt-0.5 text-[13px] text-ink-muted">Not connected</p>
@@ -58,11 +61,16 @@ export function ProfilePage() {
             </div>
           </div>
           {wallet.status === "connected" ? (
-            <Button variant="secondary" size="sm" onClick={disconnect}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={disconnect}
+              className="shrink-0"
+            >
               Disconnect
             </Button>
           ) : (
-            <Button size="sm" onClick={openDialog}>
+            <Button size="sm" onClick={openDialog} className="shrink-0">
               Connect
             </Button>
           )}
@@ -86,28 +94,34 @@ export function ProfilePage() {
       {/* ---- network card ---- */}
       <Card className="p-5">
         <h2 className="font-display text-base font-bold text-ink">Network</h2>
-        <dl className="mt-3 space-y-2 text-sm">
-          <div className="flex justify-between gap-4">
-            <dt className="text-ink-muted">Chain</dt>
-            <dd className="num font-semibold text-ink">{CHAIN_ID}</dd>
+        <dl className="mt-3 space-y-2.5 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-ink-muted">Chain</dt>
+            <dd className="num min-w-0 break-words text-right font-semibold text-ink">
+              {CHAIN_ID}
+            </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-ink-muted">RPC</dt>
-            <dd className="num truncate font-semibold text-ink">{GNO_RPC_URL}</dd>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-ink-muted">RPC</dt>
+            <dd className="num min-w-0 break-all text-right font-semibold text-ink">
+              {GNO_RPC_URL}
+            </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-ink-muted">Wallet type</dt>
-            <dd className="font-semibold text-ink">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-ink-muted">Wallet type</dt>
+            <dd className="min-w-0 text-right font-semibold text-ink">
               {wallet.status === "connected" ? "Adena" : "-"}
             </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-ink-muted">Realm</dt>
-            <dd className="num truncate font-semibold text-ink">{REALM_PATH}</dd>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-ink-muted">Realm</dt>
+            <dd className="num min-w-0 break-all text-right font-semibold text-ink">
+              {REALM_PATH}
+            </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-ink-muted">Google Maps places</dt>
-            <dd className="font-semibold text-ink">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-ink-muted">Google Maps places</dt>
+            <dd className="min-w-0 text-right font-semibold text-ink">
               {GOOGLE_MAPS_API_KEY ? "Configured" : "Not configured (manual entry)"}
             </dd>
           </div>

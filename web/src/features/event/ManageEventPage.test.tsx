@@ -19,7 +19,8 @@ import { EventStatus } from "@/lib/gno/constants";
 const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER = "g1guestaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-const appState = { wallet: { status: "connected" as const, address: ORG } };
+const appState = { refresh: vi.fn(),
+  wallet: { status: "connected" as const, address: ORG } };
 vi.mock("@/lib/wallet/WalletProvider", () => ({ useApp: () => appState }));
 
 /* Adena: submission surface mocked, error classes real. */
@@ -93,7 +94,7 @@ function ui() {
 }
 
 beforeEach(() => {
-  adenaCallRealm.mockReset().mockResolvedValue("esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=");
+  adenaCallRealm.mockReset().mockResolvedValue({ hash: "7ac3017c0200ff2e2e7c0706880f8ff34ea3cc3f1b9f4383d0367e7a6f2f0e6b", height: 0, broadcast: "sync" as const });
   confirmTransaction.mockReset().mockResolvedValue({ status: "committed", height: 1_700_000 });
   fetchEventLive.mockReset().mockResolvedValue(event);
   fetchMyReservationsLive.mockReset().mockResolvedValue([]);

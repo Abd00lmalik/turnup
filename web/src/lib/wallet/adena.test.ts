@@ -161,3 +161,176 @@ describe("confirmTransaction", () => {
     expect(getTransaction).not.toHaveBeenCalled();
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Broadcast evidence from the wallet (DoContract response data)       */
+/* ------------------------------------------------------------------ */
+
+import {
+  parseBroadcastData,
+  broadcastFailureMessage,
+  adenaCallRealm,
+  AdenaSilentError,
+  WALLET_TX_TIMEOUT_MS,
+} from "@/lib/wallet/adena";
+
+describe("parseBroadcastData (Adena DoContract data)", () => {
+  it("recognizes the documented Adena commit result (camelCase, base64 hash)", () => {
+    /* Shape from docs.adena.app Sign & Send a Transaction */
+    const result = parseBroadcastData({
+      height: "4027",
+      hash: B64,
+      deliverTx: {},
+      checkTx: {},
+    });
+    expect(result.broadcast).toBe("commit");
+    expect(result.height).toBe(4027);
+    expect(result.hash).toBe(HEX);
+  });
+
+  it("recognizes the tm2-js-client BroadcastTxCommitResult (snake_case, hex hash)", () => {
+    const result = parseBroadcastData({
+      hash: HEX,
+      height: "1669082",
+      check_tx: { ResponseBase: { Error: null, Log: "msg:0,success:true" } },
+      deliver_tx: { ResponseBase: { Error: null, Log: "msg:0,success:true" } },
+    });
+    expect(result.broadcast).toBe("commit");
+    expect(result.hash).toBe(HEX);
+    expect(result.checkTx).toBeDefined();
+  });
+
+  it("treats a hash-only response as a sync broadcast to watch on-chain", () => {
+    const result = parseBroadcastData({ hash: B64 });
+    expect(result.broadcast).toBe("sync");
+    expect(result.height).toBe(0);
+    expect(result.deliverTx).toBeUndefined();
+  });
+
+  it("normalizes a bare hash string of unknown mode", () => {
+    const result = parseBroadcastData(B64);
+    expect(result.broadcast).toBe("unknown");
+    expect(result.hash).toBe(HEX);
+  });
+
+  it("returns unknown with no hash for unusable data", () => {
+    expect(parseBroadcastData(undefined)).toEqual({
+      hash: "",
+      height: 0,
+      broadcast: "unknown",
+    });
+    expect(parseBroadcastData({ nope: true }).hash).toBe("");
+  });
+
+  it("keeps a height without deliverTx as non-evidence (sync)", () => {
+    const result = parseBroadcastData({ hash: HEX, height: 500 });
+    expect(result.broadcast).toBe("sync");
+  });
+});
+
+describe("broadcastFailureMessage (deliver_tx the wallet reported)", () => {
+  it("reads the real Onyx StringError value", () => {
+    expect(
+      broadcastFailureMessage({
+        ResponseBase: {
+          Error: { "@type": "/abci.StringError", value: "turnup: the event is full" },
+          Log: "",
+        },
+      }),
+    ).toBe("turnup: the event is full");
+  });
+
+  it("accepts the Error as a plain string", () => {
+    expect(broadcastFailureMessage({ ResponseBase: { Error: "turnup: no-show" } })).toBe(
+      "turnup: no-show",
+    );
+  });
+
+  it("parses success:false logs when no Error object exists", () => {
+    expect(
+      broadcastFailureMessage({
+        ResponseBase: { Error: null, Log: "msg:0,success:false,log:invalid check-in authorization,events:[]" },
+      }),
+    ).toBe("invalid check-in authorization");
+  });
+
+  it("returns null for a clean deliver_tx (no failure)", () => {
+    expect(
+      broadcastFailureMessage({ ResponseBase: { Error: null, Log: "msg:0,success:true" } }),
+    ).toBeNull();
+    expect(broadcastFailureMessage(undefined)).toBeNull();
+    expect(broadcastFailureMessage({})).toBeNull();
+  });
+});
+
+describe("adenaCallRealm bound", () => {
+  const CALL = { func: "Reserve", args: ["5"], send: "5000000ugnot" };
+
+  function installAdena(overrides: Partial<{ doContract: unknown }> = {}) {
+    const doContract =
+      overrides.doContract ??
+      vi.fn().mockResolvedValue({
+        code: 0,
+        status: "success",
+        type: "TRANSACTION_SUCCESS",
+        message: "ok",
+        data: { height: "4027", hash: B64, deliverTx: {}, checkTx: {} },
+      });
+    vi.stubGlobal("adena", {
+      AddEstablish: vi.fn(),
+      GetAccount: vi.fn().mockResolvedValue({
+        code: 0,
+        status: "success",
+        type: "",
+        message: "",
+        data: {
+          address: "g1hp5kcru0v4u0zktpuc5mjp2hgndc3eq5sy2hnr",
+          coins: "300000000ugnot",
+          chainId: "onyx-1",
+        },
+      }),
+      DoContract: doContract,
+    });
+    return vi.mocked(doContract as ReturnType<typeof vi.fn>);
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the commit evidence from a code 0 response", async () => {
+    const doContract = installAdena();
+    const result = await adenaCallRealm(CALL);
+    expect(result.broadcast).toBe("commit");
+    expect(result.hash).toBe(HEX);
+    expect(result.height).toBe(4027);
+    expect(doContract).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects with AdenaSilentError when the extension stalls forever", async () => {
+    const doContract = installAdena({
+      doContract: vi.fn().mockImplementation(() => new Promise(() => {})),
+    });
+
+    const promise = adenaCallRealm(CALL);
+    const expectation = expect(promise).rejects.toBeInstanceOf(AdenaSilentError);
+    await vi.advanceTimersByTimeAsync(WALLET_TX_TIMEOUT_MS + 1);
+    await expectation;
+    /* exactly one submission - a timeout never resubmits */
+    expect(doContract).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a wallet rejection as AdenaError (code 4000)", async () => {
+    installAdena({
+      doContract: vi.fn().mockResolvedValue({
+        code: 4000,
+        status: "failure",
+        type: "TRANSACTION_REJECTED",
+        message: "rejected",
+        data: {},
+      }),
+    });
+
+    await expect(adenaCallRealm(CALL)).rejects.toThrow(/rejected in your wallet/i);
+  });
+});

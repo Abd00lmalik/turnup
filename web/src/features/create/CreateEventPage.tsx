@@ -9,7 +9,7 @@ import { useApp } from "@/lib/wallet/WalletProvider";
 import { QRDisplay } from "@/components/app/QRDisplay";
 import { LocationField } from "@/components/app/LocationField";
 import { useEventQR } from "@/hooks/useEvents";
-import { useCreateEvent, looksLikeAddress } from "@/hooks/useMutations";
+import { useCreateEvent, describeTxError, looksLikeAddress } from "@/hooks/useMutations";
 import type { SelectedPlace } from "@/lib/places/googlePlaces";
 import { Policy, type PolicyValue } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
@@ -177,12 +177,12 @@ export function CreateEventPage() {
             description: "Confirmed on-chain. The check-in QR is ready below.",
           });
         },
-        onError: (e) =>
-          toast({
-            tone: "error",
-            title: "Creation failed",
-            description: e instanceof Error ? e.message : "Something went wrong.",
-          }),
+        onError: (e) => {
+          /* Precise outcome copy: a committed-but-unlisted event or a silent
+             wallet is NOT a failure - the toast tone and text say so. */
+          const { tone, title, description } = describeTxError(e);
+          toast({ tone, title, description });
+        },
       },
     );
 

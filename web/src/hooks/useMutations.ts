@@ -7,25 +7,88 @@ import type { CreateEventInput } from "@/lib/types";
  * Mutation hooks - every state-changing user action goes through here.
  *
  * Each action signs the matching realm entry point with Adena and then
- * follows the transaction lifecycle: wallet approval is NOT treated as
- * success. `submitRealmTx` resolves only once the transaction is
- * committed in a block AND executed successfully (failed execution and
- * confirmation timeouts throw, so the UI can never show success for a
- * failed or unconfirmed transaction). The mutations below additionally
- * verify the post-transaction on-chain state (new event discovered by
- * ID, reservation Active/CheckedIn) with bounded polling to tolerate
- * RPC nodes that briefly lag the commit, then invalidate the affected
- * React Query caches so the UI shows the post-transaction state.
+ * follows the shared transaction lifecycle (see submitRealmTx): the
+ * wallet's commit evidence (Adena broadcasts and waits for the block)
+ * confirms the transaction immediately; a hash-only wallet response falls
+ * back to the bounded RPC confirmation. Failed execution and confirmation
+ * timeouts throw, so the UI can never show success for a failed or
+ * unconfirmed transaction.
+ *
+ * A committed transaction and the data refresh that follows are separate
+ * steps: after a commit the caches are invalidated and the wallet balance
+ * is re-read; if a read lags, the UI keeps the last known state and the
+ * next poll catches up - a committed transaction is never reported as
+ * failed because the display refresh was slow.
  */
+
+export interface TxOutcomeToast {
+  tone: "error" | "warning" | "info";
+  title: string;
+  description: string;
+}
+
+/**
+ * Classify a transaction error into the exact toast copy shown to the
+ * user. Unknown outcomes (pending, silent wallet, network timeout) are
+ * NEVER phrased as failures - the transaction may still land, and
+ * repeating the action before checking could double-book a spot.
+ */
+export function describeTxError(err: unknown): TxOutcomeToast {
+  const name = err instanceof Error ? err.name : "";
+  const message = err instanceof Error ? err.message : String(err);
+  if (name === "TxPendingError") {
+    return {
+      tone: "warning",
+      title: "Still confirming on-chain",
+      description:
+        message ||
+        "The transaction was submitted but has not been observed in a block yet. " +
+          "Check the event page in a moment before retrying.",
+    };
+  }
+  if (name === "AdenaSilentError") {
+    return {
+      tone: "warning",
+      title: "The wallet did not report back",
+      description:
+        "The approval may still be processing on-chain. Check the event page " +
+        "in a moment - do not repeat the action until you know it landed.",
+    };
+  }
+  if (name === "TxExecutionError") {
+    return {
+      tone: "error",
+      title: "The transaction failed on-chain",
+      description: message || "The realm rejected the operation.",
+    };
+  }
+  if (/network time|did not answer in time/i.test(message)) {
+    return {
+      tone: "warning",
+      title: "The network was too slow",
+      description:
+        "The transaction may still go through. Check the event page in a " +
+        "moment before retrying, so a spot is not booked twice.",
+    };
+  }
+  return {
+    tone: "error",
+    title: "Request failed",
+    description: message || "Something went wrong.",
+  };
+}
 
 function useInvalidate() {
   const qc = useQueryClient();
+  const { refresh } = useApp();
   return () => {
     void qc.invalidateQueries({ queryKey: ["events"] });
     void qc.invalidateQueries({ queryKey: ["event"] });
     void qc.invalidateQueries({ queryKey: ["event-qr"] });
     void qc.invalidateQueries({ queryKey: ["my-reservations"] });
-    void qc.invalidateQueries({ queryKey: ["wallet"] });
+    void qc.invalidateQueries({ queryKey: ["incoming-offer"] });
+    /* The wallet balance moves with every committed transaction. */
+    refresh();
   };
 }
 
@@ -106,7 +169,6 @@ async function discoverCreatedEventId(
 
 /** Reserve a spot: attach exactly the deposit the realm reports. */
 export function useReserve() {
-  const { wallet } = useApp();
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async ({
@@ -118,17 +180,11 @@ export function useReserve() {
       depositUgnot: number;
     }) => {
       const { txReserve } = await import("@/lib/gno/tx");
+      /* Commit evidence (or the bounded RPC confirmation) decides the
+         outcome; the success feedback is immediate. The UI refresh is a
+         separate step (invalidate + periodic refetch) - a slow read can
+         never delay or fail a committed transaction. */
       await liveTx(() => txReserve(eventId, depositUgnot));
-      /* The transaction committed; refresh the UI only after the
-         reservation is visible on-chain (bounded - commit is the proof,
-         this only smooths multi-node RPC lag). */
-      const { fetchReservationLive } = await import("@/lib/gno/views");
-      const { ReservationState } = await import("@/lib/gno/constants");
-      await pollUntil(async () => {
-        if (!wallet.address) return "done" as const;
-        const res = await fetchReservationLive(eventId, wallet.address);
-        return res?.state === ReservationState.Active ? ("done" as const) : undefined;
-      }, { tries: 8, intervalMs: 1_500 });
     },
     onSuccess: invalidate,
   });
@@ -176,22 +232,15 @@ export function useAcceptTransfer() {
 
 /** Guest check-in: payload = turnup://checkin/<eventID>/<secret> or raw secret. */
 export function useCheckIn() {
-  const { wallet } = useApp();
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (payload: { eventId: number; secret: string }) => {
       const { txCheckIn } = await import("@/lib/gno/tx");
+      /* Commit evidence decides the outcome; the deposit refund happened
+         in that committed transaction. The UI refresh follows separately
+         (invalidate + periodic refetch) - a slow read never delays the
+         check-in success feedback. */
       await liveTx(() => txCheckIn(payload.eventId, payload.secret));
-      /* Committed check-in = deposit refunded in the same transaction.
-         Wait (bounded) until the checked-in state is readable so the
-         refreshed UI is immediate. */
-      const { fetchReservationLive } = await import("@/lib/gno/views");
-      const { ReservationState } = await import("@/lib/gno/constants");
-      await pollUntil(async () => {
-        if (!wallet.address) return "done" as const;
-        const res = await fetchReservationLive(payload.eventId, wallet.address);
-        return res?.state === ReservationState.CheckedIn ? ("done" as const) : undefined;
-      }, { tries: 8, intervalMs: 1_500 });
     },
     onSuccess: invalidate,
   });

@@ -166,3 +166,95 @@ describe("settlementText", () => {
     expect(text).toContain("refunded");
   });
 });
+
+describe("event lifecycle transitions (issue: blank at scheduled time)", () => {
+  /* The transition matrix the UI walks through as the clock and the
+     contract move. The frontend never invents a transition: only the
+     contract's Status byte flips an event into check-in or terminal
+     states; time alone only ends it. */
+
+  it("event start time alone does NOT open check-in - only the contract's CheckInActive does", () => {
+    /* eventTime has arrived, checkInOpen has arrived, but the organizer
+       has not called ActivateCheckIn: the contract still says Open, so
+       the event stays an open event (closed availability once the
+       cutoff passed), never a fake check-in state. */
+    const started = ev({
+      eventTime: NOW - 600,
+      checkInOpen: NOW - 60,
+      reservationCutoff: NOW - 300,
+      status: EventStatus.Open,
+    });
+    const cls = classifyEvent(started, NOW);
+    expect(cls.category).toBe("open");
+    expect(cls.availability).toBe("closed");
+    expect(cls.settlement).toBe("none");
+  });
+
+  it("a checkInOpen in the future never blocks an already-active check-in window (contract state wins)", () => {
+    /* The organizer activated the QR early: the contract byte is the
+       authority, not the local clock reading of checkInOpen. */
+    const cls = classifyEvent(
+      ev({ status: EventStatus.CheckInActive, checkInOpen: NOW + 5_000 }),
+      NOW,
+    );
+    expect(cls.category).toBe("checkin");
+  });
+
+  it("walks the full lifecycle: open -> check-in live -> ended (awaiting) -> settled", () => {
+    const base = ev({});
+
+    /* 1. upcoming/open before any timestamp */
+    expect(classifyEvent(base, NOW).category).toBe("open");
+
+    /* 2. organizer activated check-in on-chain */
+    expect(
+      classifyEvent({ ...base, status: EventStatus.CheckInActive }, NOW).category,
+    ).toBe("checkin");
+
+    /* 3. the end time passes without settlement: ended, AWAITING */
+    const ended = { ...base, status: EventStatus.CheckInActive, endTime: NOW - 1 };
+    const endedCls = classifyEvent(ended, NOW);
+    expect(endedCls.category).toBe("ended");
+    expect(endedCls.settlement).toBe("awaiting");
+
+    /* 4. the permissionless Settle lands: settled, with the outcome */
+    const settled = {
+      ...ended,
+      status: EventStatus.Settled,
+      outcome: EventOutcome.Completed,
+    };
+    expect(classifyEvent(settled, NOW)).toEqual({
+      category: "ended",
+      availability: "closed",
+      settlement: "settled",
+    });
+  });
+
+  it("treats timestamps as SECONDS - a seconds value is never misread as milliseconds", () => {
+    /* A ms-magnitude endTime (NOW*1000) would be ~57,000 years in the
+       future when correctly read as seconds - the event must NOT appear
+       ended. This pins the seconds convention end-to-end. */
+    const msConfused = ev({ endTime: (NOW + 7_200) * 1_000 });
+    expect(classifyEvent(msConfused, NOW).category).toBe("open");
+
+    /* And a seconds endTime already passed ends the event immediately. */
+    expect(classifyEvent(ev({ endTime: NOW - 1 }), NOW).category).toBe("ended");
+  });
+
+  it("boundary: exactly at checkInOpen / exactly at endTime", () => {
+    /* endTime boundary uses >= (the moment endTime arrives, ended). */
+    expect(classifyEvent(ev({ endTime: NOW }), NOW).category).toBe("ended");
+    expect(
+      classifyEvent(ev({ endTime: NOW + 1 }), NOW).category,
+    ).toBe("open");
+
+    /* cutoff boundary: at exactly the cutoff the contract stops taking
+       reservations (>= semantics, availability closed). */
+    expect(classifyEvent(ev({ reservationCutoff: NOW }), NOW).availability).toBe(
+      "closed",
+    );
+    expect(
+      classifyEvent(ev({ reservationCutoff: NOW + 1 }), NOW).availability,
+    ).toBe("accepting");
+  });
+});

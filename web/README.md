@@ -96,11 +96,33 @@ views are decoded field-by-field in their declared order with the official
 ### Live write path
 
 Every mutation builds one `/vm.m_call` (`lib/gno/tx.ts`) exactly matching the
-realm's function signatures, signed by Adena (`lib/wallet/adena.ts`), then
-waits for real on-chain inclusion by polling the RPC tx endpoint
-(`lib/wallet/adena.ts` → `confirmTransaction`: committed / failed /
-pending, bounded budget). A submitted-but-unconfirmed transaction is
-surfaced as such, never as success.
+realm's function signatures, signed by Adena (`lib/wallet/adena.ts`). The
+shared transaction lifecycle is evidence-first and fully bounded:
+
+1. **Wallet request is bounded (90s, `WALLET_TX_TIMEOUT_MS`).** Adena's
+   `DoContract` promise can stall indefinitely when the chain RPC behind
+   the wallet is degraded (Onyx outages) - the extension waits for its own
+   broadcast and only answers afterwards. On timeout the outcome is an
+   honest UNKNOWN (`AdenaSilentError`: "check the event page before
+   retrying"), never a claimed success/failure, and the app never
+   auto-resubmits.
+2. **Commit evidence decides success immediately.** Adena's success
+   response is a `BroadcastTxCommitResult` (hash + height + checkTx +
+   deliverTx): the wallet already waited for the block. `submitRealmTx`
+   checks that evidence directly - no extra RPC round-trip, so a degraded
+   RPC can no longer turn a successful transaction into an endless
+   spinner. A `deliverTx` error inside the evidence surfaces as
+   `TxExecutionError` with the realm's message.
+3. **Hash-only responses fall back to bounded RPC confirmation.** When the
+   wallet only relayed the transaction, `confirmTransaction` polls the RPC
+   tx endpoint by hash (45s budget): committed / failed / pending -
+   a submitted-but-unconfirmed transaction is surfaced as such, never as
+   success.
+4. **Success feedback is immediate; the data refresh is a separate step.**
+   After a commit the caches are invalidated, the wallet balance is
+   re-read and the 20s live refetch interval picks up the new state - a
+   slow read can never delay or fail a committed transaction (the UI keeps
+   the last known state under a "Live refresh paused" notice).
 
 ### Preview mode
 
