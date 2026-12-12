@@ -53,7 +53,6 @@ vi.mock("qrcode", () => ({
   },
 }));
 
-const HASH = "esMAwCAP7y4bKdgYgjyMFAF5URAsp1USOc/MXYKPMm4=";
 const FULL_ADDRESS = "Bayero University Kano, Gwarzo Rd, Kano 7006, Nigeria";
 
 function ui() {

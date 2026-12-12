@@ -228,10 +228,22 @@ export interface RealmCall {
   gasWanted?: number;
 }
 
+/**
+ * A deliver_tx failure object exactly as wallets report it: the
+ * protobuf-JSON Any shape {"@type": "/abci.StringError", value: "..."}
+ * captured verbatim from Onyx (Phase 4.10 fixtures). The @type
+ * discriminator is part of the real shape and must stay accepted.
+ */
+export type DeliverTxErrorLike = {
+  "@type"?: string;
+  value?: unknown;
+  Value?: unknown;
+};
+
 /** Shape of one tx result (check_tx / deliver_tx) as wallets report it. */
 export interface DeliverTxLike {
   ResponseBase?: {
-    Error?: { value?: unknown; Value?: unknown } | string | null;
+    Error?: DeliverTxErrorLike | string | null;
     Log?: string;
   } | null;
   Error?: unknown;
@@ -343,8 +355,9 @@ export function broadcastFailureMessage(tx: DeliverTxLike | undefined): string |
   const err = base?.Error ?? tx.Error;
   if (typeof err === "string" && err.trim()) return err.trim();
   if (err && typeof err === "object") {
-    const value = (err as { value?: unknown; Value?: unknown }).value ??
-      (err as { Value?: unknown }).Value;
+    /* tx.Error is unknown; the object form is the protobuf-JSON Any shape. */
+    const obj = err as DeliverTxErrorLike;
+    const value = obj.value ?? obj.Value;
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   const log = base?.Log ?? tx.Log;
