@@ -130,7 +130,7 @@ async function selectGoogleLocation() {
   });
 
   const location = screen.getByLabelText(/^location$/i);
-  fireEvent.change(location, { target: { value: "Bayero Uni" });
+  fireEvent.change(location, { target: { value: "Bayero Uni" } });
   /* the suggestion appears after the debounce */
   const suggestion = await screen.findByText(
     "Bayero University Kano",
