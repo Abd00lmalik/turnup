@@ -17,8 +17,15 @@ import { GNO_RPC_URL } from "@/lib/config";
  * keeps the platform's default fetch behavior.
  */
 
-/** Hard ceiling for one RPC round-trip (abci_query / tx lookups). */
-export const RPC_TIMEOUT_MS = 12_000;
+/** Hard ceiling for one RPC round-trip (abci_query / tx lookups).
+ *
+ * Healthy Onyx reads answer in ~200-700ms; 8s is generous headroom for
+ * congestion while keeping the total first-load wait during a hard outage
+ * (this timeout x the query retry budget) short enough that the section
+ * error states appear within seconds instead of the minute-plus skeleton
+ * freeze the owner reported. Reads that need longer than this are treated
+ * as failed and retried - never hung. */
+export const RPC_TIMEOUT_MS = 8_000;
 
 const RPC_URL_PREFIX = GNO_RPC_URL.replace(/\/+$/, "");
 

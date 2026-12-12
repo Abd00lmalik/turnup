@@ -19,6 +19,14 @@ import type { CreateEventInput } from "@/lib/types";
  * is re-read; if a read lags, the UI keeps the last known state and the
  * next poll catches up - a committed transaction is never reported as
  * failed because the display refresh was slow.
+ *
+ * CreateEvent extends that guarantee across the whole success flow: the
+ * mutation resolves "ready" once the new event's ID is read back, or
+ * "created-unlisted" when the chain (degraded RPC) has not listed it
+ * within the bounded discovery budget - NEVER as an error, because the
+ * transaction itself is confirmed. The unlisted state carries the tx hash
+ * and a read-only retry (useDiscoverCreatedEvent); no code path ever
+ * resubmits the creation.
  */
 
 export interface TxOutcomeToast {
@@ -92,47 +100,37 @@ function useInvalidate() {
   };
 }
 
-/**
- * Retry an async check until it returns a non-undefined value or the
- * budget runs out (the RPC node may briefly lag the commit that just
- * confirmed). Returns the last undefined value on exhaustion.
- */
-async function pollUntil<T>(
-  check: () => Promise<T | undefined>,
-  opts: { tries: number; intervalMs: number },
-): Promise<T | undefined> {
-  for (let i = 0; i < opts.tries; i++) {
-    if (i > 0) await new Promise((r) => setTimeout(r, opts.intervalMs));
-    try {
-      const value = await check();
-      if (value !== undefined) return value;
-    } catch {
-      /* transient read error - retry within the budget */
-    }
-  }
-  return undefined;
-}
-
-/** Submit + strict confirmation gate (see submitRealmTx). */
-async function liveTx(
-  build: () => import("@/lib/gno/tx").RealmCall,
-): Promise<import("@/lib/gno/tx").TxResult> {
-  const { submitRealmTx } = await import("@/lib/gno/tx");
-  return submitRealmTx(build());
-}
+/** How long the post-commit discovery may poll before the confirmed
+ * transaction is preserved as "created-unlisted" (the screen offers a
+ * read-only retry). Reads that hang cost their full RPC timeout each,
+ * so this budget - not a try count - bounds the user's wait. */
+const DISCOVERY_BUDGET_MS = 15_000;
+/** How long the user-triggered "Find my event" retry may poll. */
+const DISCOVERY_RETRY_BUDGET_MS = 8_000;
+const DISCOVERY_INTERVAL_MS = 2_000;
 
 /**
  * After a committed CreateEvent transaction, find the new event's ID.
  * The wallet flow does not return CreateEvent's return value, so the
- * organizer's pre-submission event IDs are diffed against the current
- * ones until exactly the new event appears (matched by name, time,
- * capacity and deposit so concurrent activity cannot confuse it).
+ * realm is read back and the new event identified by a POSITIVE match
+ * (same organizer, name, event time, capacity and deposit - the exact
+ * parameters that were just submitted). Only an event that positively
+ * matches is accepted, so a missing pre-submission snapshot can never
+ * resolve to an older, unrelated event (which would show the wrong
+ * QR). Identical duplicates (the same wallet re-creating the same
+ * event) resolve to the highest matching ID - the newest one.
+ *
+ * `knownIds` (the pre-submission snapshot) only narrows the candidates;
+ * null means the snapshot read failed and every organizer event is a
+ * candidate. Returns undefined when the event is not listed within the
+ * budget - the caller keeps the confirmed transaction and retries reads.
  */
 async function discoverCreatedEventId(
   organizer: string,
-  knownIds: ReadonlySet<number>,
+  knownIds: ReadonlySet<number> | null,
   input: CreateEventInput,
-): Promise<number> {
+  budgetMs: number = DISCOVERY_BUDGET_MS,
+): Promise<number | undefined> {
   const { fetchOrganizerEventIdsLive, fetchEventLive } = await import("@/lib/gno/views");
 
   const matches = (id: number) =>
@@ -147,24 +145,52 @@ async function discoverCreatedEventId(
         : undefined,
     );
 
-  const found = await pollUntil(async () => {
-    const ids = await fetchOrganizerEventIdsLive(organizer).catch(() => []);
-    const fresh = ids.filter((id) => !knownIds.has(id));
-    for (const id of fresh) {
+  const check = async (): Promise<number | undefined> => {
+    const ids = await fetchOrganizerEventIdsLive(organizer).catch(() => undefined);
+    if (!ids) return undefined; /* this read failed - retry in budget */
+    const candidates = knownIds ? ids.filter((id) => !knownIds.has(id)) : ids;
+    let best: number | undefined;
+    for (const id of candidates) {
       const hit = await matches(id);
-      if (hit !== undefined) return hit;
+      if (hit !== undefined && (best === undefined || hit > best)) best = hit;
     }
-    /* Identical duplicates (same wallet, same parameters): latest wins. */
-    return fresh.length > 0 ? fresh[fresh.length - 1] : undefined;
-  }, { tries: 12, intervalMs: 2_000 });
+    return best;
+  };
 
-  if (found === undefined) {
-    throw new Error(
-      "The event was created on-chain, but the network was slow to list it. " +
-        "Find it on your dashboard in a moment.",
-    );
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    let found: number | undefined;
+    try {
+      found = await check();
+    } catch {
+      found = undefined; /* transient read error - retry in budget */
+    }
+    if (found !== undefined) return found;
+    if (Date.now() + DISCOVERY_INTERVAL_MS >= deadline) return undefined;
+    await new Promise((r) => setTimeout(r, DISCOVERY_INTERVAL_MS));
   }
-  return found;
+}
+
+/**
+ * The post-commit outcome of a CreateEvent transaction.
+ *
+ * - "ready": the transaction committed AND the new event's ID was read
+ *   back from the realm; the success screen can show the check-in QR.
+ * - "created-unlisted": the transaction committed (it is on-chain - do
+ *   not resubmit!), but the event could not be listed within the bounded
+ *   discovery budget (degraded RPC). The UI keeps the confirmed result
+ *   and offers a read-only retry (useDiscoverCreatedEvent).
+ */
+export type CreateEventResult =
+  | { kind: "ready"; eventId: number; txHash: string }
+  | { kind: "created-unlisted"; txHash: string };
+
+/** Submit + strict confirmation gate (see submitRealmTx). */
+async function liveTx(
+  build: () => import("@/lib/gno/tx").RealmCall,
+): Promise<import("@/lib/gno/tx").TxResult> {
+  const { submitRealmTx } = await import("@/lib/gno/tx");
+  return submitRealmTx(build());
 }
 
 /** Reserve a spot: attach exactly the deposit the realm reports. */
@@ -300,18 +326,66 @@ export function useCreateEvent() {
   const { wallet } = useApp();
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: CreateEventInput): Promise<number> => {
+    mutationFn: async (input: CreateEventInput): Promise<CreateEventResult> => {
       const { txCreateEvent, generateCheckInSecret } = await import("@/lib/gno/tx");
       const { fetchOrganizerEventIdsLive } = await import("@/lib/gno/views");
       /* Snapshot this organizer's event IDs before the transaction so
-         the new event can be identified afterwards. */
+         the new event can be identified afterwards. A failed snapshot
+         read is null (UNKNOWN), never an empty list: "empty" would make
+         every older event look fresh. */
       const before = wallet.address
-        ? await fetchOrganizerEventIdsLive(wallet.address).catch(() => [] as number[])
-        : [];
-      await liveTx(() =>
+        ? await fetchOrganizerEventIdsLive(wallet.address).catch(() => null)
+        : null;
+      const sent = await liveTx(() =>
         txCreateEvent({ ...input, checkInSecret: generateCheckInSecret() }),
       );
-      return discoverCreatedEventId(wallet.address!, new Set(before), input);
+      /* The transaction is COMMITTED from here on - the reads below only
+         smooth the transition to the QR screen and can no longer turn a
+         created event into a reported failure. */
+      const eventId = await discoverCreatedEventId(
+        wallet.address!,
+        before === null ? null : new Set(before),
+        input,
+      );
+      return eventId !== undefined
+        ? { kind: "ready", eventId, txHash: sent.hash }
+        : { kind: "created-unlisted", txHash: sent.hash };
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/**
+ * Read-only retry for a "created-unlisted" event: re-runs the same
+ * positive-match discovery pass against the realm. It NEVER signs or
+ * broadcasts anything - the creation transaction already committed, and
+ * repeating it would create a duplicate event. Resolves with the event
+ * ID once the chain lists it; throws an honest still-not-listed error
+ * otherwise (the caller can retry again).
+ */
+export function useDiscoverCreatedEvent() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async ({
+      organizer,
+      input,
+    }: {
+      organizer: string;
+      input: CreateEventInput;
+    }): Promise<number> => {
+      const eventId = await discoverCreatedEventId(
+        organizer,
+        null,
+        input,
+        DISCOVERY_RETRY_BUDGET_MS,
+      );
+      if (eventId === undefined) {
+        throw new Error(
+          "The chain still hasn't listed the event. It is confirmed " +
+            "on-chain - try again in a moment or find it on your dashboard.",
+        );
+      }
+      return eventId;
     },
     onSuccess: invalidate,
   });

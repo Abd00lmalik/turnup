@@ -23,11 +23,14 @@ const queryClient = new QueryClient({
       /* Chain reads are cheap and change on every block; poll or refetch
          manually rather than aggressively refetching. */
       staleTime: 15_000,
-      /* Bounded retries with TanStack's default exponential backoff
-         (1s, 2s, ...). Combined with the per-request timeout in
-         @/lib/gno/client, a stalled RPC becomes a rejected query that
-         surfaces an error UI with Retry - never an endless skeleton. */
-      retry: 2,
+      /* One retry, then a visible, recoverable error state. Combined with
+         the per-request timeout in @/lib/gno/fetchShim (8s), a dead or
+         degraded RPC surfaces a Retry error card within ~17s instead of
+         skeletoning for ~40s (the reported post-creation freeze). The
+         20s refetch interval and window-focus refetches keep retrying in
+         the background, so the error heals itself as soon as the chain
+         answers. */
+      retry: 1,
       refetchOnWindowFocus: true,
     },
   },
