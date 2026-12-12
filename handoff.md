@@ -762,6 +762,11 @@ shared QR cannot prove physical presence.
   suggestions; remove the now-unused `VITE_GOOGLE_MAPS_API_KEY` if it
   was ever set. The app keeps manual location entry until then;
   setup steps in `web/README.md`.
+  Phase 4.13 (`fe284de`) built on Vercel and verified live on
+  2026-12-12: production serves `index-BaUwXHJt.js` and the lazy
+  `geoapify-u1Xrk3aj.js` provider chunk; the deployed create-page
+  chunk contains the Geoapify hint and zero occurrences of the old
+  "Google Maps suggestions" string.
 - **Uncommitted changes:** none.
 - **Push status:** working. The post-commit hook (`.githooks/post-commit`,
   wired via `core.hookspath=.githooks` in `.git/config` - note the
