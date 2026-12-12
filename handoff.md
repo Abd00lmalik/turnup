@@ -710,6 +710,10 @@ shared QR cannot prove physical presence.
     lifecycle (bounded wallet wait + Adena commit evidence), keep-data-on-
     error for chain refreshes, 20s live refetch, lifecycle transition tests,
     Profile mobile fixes - see the File change log above.
+  - Phase 4.12 build repair (`fc4631c`, pushed 2026-12-12, verified on
+    the remote): fix(web): repair the `tsc -b` break that had failed
+    every Vercel build since `deabbf8` and kept production on the 4.11
+    bundle - see the BUILD REPAIR row in the File change log.
   - Phase 4.11 tip (`913f4ec`, pushed 2026-12-11, verified on the
     remote via `git ls-remote`): fix(web): live discovery categories,
     reliability overhaul (batched+bounded chain reads, error states,
@@ -731,22 +735,25 @@ shared QR cannot prove physical presence.
   Phase 4.11 (`49f7904`..`913f4ec`, fix-work tip) confirmed on the
   remote via `git ls-remote` on 2026-12-11 after re-provisioning a
   fresh fine-grained PAT; authenticated `git push origin main` returns
-  `Everything up-to-date`. Phase 4.12 tip (`eacfd6b`) verified on the
-  remote via `git ls-remote` on 2026-12-12 after re-provisioning the
-  credential store with a fresh fine-grained PAT (the sandbox store
-  file does not survive sandbox recycling); authenticated
-  `git push origin main` returns `Everything up-to-date`.
-  DEPLOYMENT NOTE (updated 2026-12-12, later re-check): production
-  (turnupnow.vercel.app) STILL serves the Phase 4.11 bundle
-  (`index-BRI8yPIa.js`) and the served JS contains zero occurrences of
-  the Phase 4.12 marker ("Live refresh paused"); the Vercel build for
-  `88d8867`/`eacfd6b` had not gone live ~25 minutes after the push and
-  still had not on a later re-check the same day. The sandbox has no
-  Vercel token, so this cannot be fixed from here. Owner action: open
-  the Vercel dashboard, look for a queued/stuck/failed build for
-  `main`, trigger a redeploy, then verify the served bundle is no
-  longer `index-BRI8yPIa.js` and "Live refresh paused" appears in the
-  served JS (or the profile wallet card truncates on a 320px phone).
+  `Everything up-to-date`. Phase 4.12 (fix tip `deabbf8`, build repair
+  `fc4631c`) verified on the remote via `git ls-remote` on 2026-12-12
+  after re-provisioning the credential store with a fresh fine-grained
+  PAT (the sandbox store file does not survive sandbox recycling);
+  authenticated `git push origin main` returns `Everything up-to-date`.
+  DEPLOYMENT NOTE (RESOLVED 2026-12-12): production had kept serving
+  the Phase 4.11 bundle (`index-BRI8yPIa.js`) because every Vercel
+  build since `deabbf8` failed at `tsc -b` on three test-file type
+  errors (see the BUILD REPAIR row in the File change log); the owner
+  pasted the failed Vercel build log, which exposed it. Fixed by
+  `fc4631c` (pushed, remote tip verified); the Vercel build succeeded
+  and production (turnupnow.vercel.app) now serves the Phase 4.12
+  bundle: `index-DlfEnjaw.js`, and the deployed
+  `QueryStates-JcQcrEhh.js` chunk verified live to contain "Live
+  refresh paused - the chain is slow to answer. Showing the last known
+  state." Homepage HTTP 200. Remaining owner action: set
+  `VITE_GOOGLE_MAPS_API_KEY` in the Vercel project environment and
+  redeploy to turn on Google Maps suggestions (the app keeps manual
+  location entry until then; setup steps in `web/README.md`).
 - **Uncommitted changes:** none.
 - **Push status:** working. The post-commit hook (`.githooks/post-commit`,
   wired via `core.hookspath=.githooks` in `.git/config` - note the
