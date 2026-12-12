@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useCreateEvent,
+  useDiscoverCreatedEvent,
   useReserve,
   useCheckIn,
   describeTxError,
@@ -13,10 +14,10 @@ import type { EventInfo } from "@/lib/types";
 /**
  * Live-mode mutation semantics: wallet approval is not success. The
  * mutations resolve when the transaction is COMMITTED (the wallet's
- * commit evidence first, the bounded RPC hash-confirmation as fallback)
- * and the post-transaction state read is a short bounded smoothing pass.
- * Failed execution and confirmation timeouts surface as errors so the
- * UI can never show success for a failed transaction.
+ * commit evidence first, the bounded RPC hash-confirmation as fallback);
+ * only after a committed CreateEvent does the bounded discovery pass run,
+ * and its failure NEVER turns the committed creation into an error - it
+ * resolves created-unlisted with the confirmed tx hash instead.
  */
 
 const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -113,6 +114,7 @@ function eventView(id: number): EventInfo {
 
 let hooks: {
   create: ReturnType<typeof useCreateEvent>;
+  discover: ReturnType<typeof useDiscoverCreatedEvent>;
   reserve: ReturnType<typeof useReserve>;
   checkIn: ReturnType<typeof useCheckIn>;
 };
@@ -120,6 +122,7 @@ let hooks: {
 function Probe() {
   hooks = {
     create: useCreateEvent(),
+    discover: useDiscoverCreatedEvent(),
     reserve: useReserve(),
     checkIn: useCheckIn(),
   };
@@ -145,7 +148,7 @@ afterEach(() => {
 });
 
 describe("useCreateEvent (live)", () => {
-  it("commits, discovers the new event ID and resolves with it", async () => {
+  it("commits, discovers the new event ID and resolves ready with it", async () => {
     fetchOrganizerEventIdsLive
       .mockResolvedValueOnce([1, 2]) /* pre-submit snapshot */
       .mockResolvedValueOnce([1, 2, 7]) /* after the tx: the new event */
@@ -154,7 +157,11 @@ describe("useCreateEvent (live)", () => {
 
     const promise = hooks.create.mutateAsync(createInput);
     await vi.advanceTimersByTimeAsync(0);
-    await expect(promise).resolves.toBe(7);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 7,
+      txHash: HASH,
+    });
 
     /* the submit used the correct realm call shape */
     expect(mockCallRealm).toHaveBeenCalledWith(
@@ -174,16 +181,66 @@ describe("useCreateEvent (live)", () => {
     const promise = hooks.create.mutateAsync(createInput);
     /* advance through two 2s retry intervals */
     await vi.advanceTimersByTimeAsync(4_000);
-    await expect(promise).resolves.toBe(9);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 9,
+      txHash: HASH,
+    });
   });
 
-  it("rejects with an honest error when discovery exceeds its budget", async () => {
+  it("keeps the committed transaction when discovery exceeds its budget (created-unlisted, never an error, never resubmitted)", async () => {
+    /* The owner-reported freeze: the tx confirmed, but a degraded RPC
+       could not list the event. The mutation must still RESOLVE (with the
+       confirmed tx hash) so the success screen - not an endless
+       "Creating on-chain..." - takes over. */
     fetchOrganizerEventIdsLive.mockResolvedValue([1, 2]);
 
     const promise = hooks.create.mutateAsync(createInput);
-    const expectation = expect(promise).rejects.toThrow(/created on-chain/i);
-    /* 12 tries with 2s between them exhausts after 22s of waits */
-    await vi.advanceTimersByTimeAsync(60_000);
+    const expectation = expect(promise).resolves.toEqual({
+      kind: "created-unlisted",
+      txHash: HASH,
+    });
+    /* the 15s discovery budget exhausts after ~7 failing reads */
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expectation;
+    /* exactly one CreateEvent transaction was ever signed */
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a failed pre-submit snapshot as UNKNOWN, not empty - and only accepts a positive match", async () => {
+    /* Degraded RPC also failed the BEFORE snapshot. Old behavior: the
+       empty snapshot made every older event look "fresh" and the latest
+       one could be returned - showing the WRONG event's QR. Now: only an
+       event that positively matches the submitted parameters is
+       accepted. */
+    fetchOrganizerEventIdsLive
+      .mockRejectedValueOnce(new Error("timeout")) /* snapshot read fails */
+      .mockResolvedValue([3, 5]); /* both older events, "fresh" now */
+    fetchEventLive.mockImplementation(async (id: number) =>
+      id === 5 ? eventView(5) : { ...eventView(3), name: "An older event", eventTime: 1 },
+    );
+
+    const promise = hooks.create.mutateAsync(createInput);
+    await vi.advanceTimersByTimeAsync(0);
+    const result = await promise;
+
+    expect(result).toEqual({ kind: "ready", eventId: 5, txHash: HASH });
+    /* the non-matching older event was checked but never accepted */
+    expect(fetchEventLive).toHaveBeenCalledWith(3);
+  });
+
+  it("resolves created-unlisted when the snapshot failed and NOTHING matches yet", async () => {
+    fetchOrganizerEventIdsLive
+      .mockRejectedValueOnce(new Error("timeout")) /* snapshot fails */
+      .mockResolvedValue([3]); /* only an older, different event */
+    fetchEventLive.mockResolvedValue({ ...eventView(3), name: "An older event", eventTime: 1 });
+
+    const promise = hooks.create.mutateAsync(createInput);
+    const expectation = expect(promise).resolves.toEqual({
+      kind: "created-unlisted",
+      txHash: HASH,
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
     await expectation;
   });
 
@@ -227,7 +284,6 @@ describe("useCreateEvent (live)", () => {
     /* Adena waited for the block: hash + height + deliverTx. No RPC
        confirmation is needed (degraded-RPC reliability). */
     mockCallRealm.mockResolvedValue(COMMIT_EVIDENCE);
-    fetchOrganizerEventIdsLive.mockResolvedValue([1, 2]);
     fetchEventLive.mockResolvedValue(eventView(7));
     fetchOrganizerEventIdsLive
       .mockResolvedValueOnce([1, 2])
@@ -235,7 +291,11 @@ describe("useCreateEvent (live)", () => {
 
     const promise = hooks.create.mutateAsync(createInput);
     await vi.advanceTimersByTimeAsync(0);
-    await expect(promise).resolves.toBe(7);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 7,
+      txHash: COMMIT_EVIDENCE.hash,
+    });
     expect(mockConfirm).not.toHaveBeenCalled();
   });
 
@@ -269,6 +329,38 @@ describe("useCreateEvent (live)", () => {
     const expectation = expect(promise).rejects.toThrow("turnup: the event is full");
     await vi.advanceTimersByTimeAsync(0);
     await expectation;
+  });
+});
+
+describe("useDiscoverCreatedEvent (read-only retry)", () => {
+  it("finds the confirmed event by positive match WITHOUT any transaction", async () => {
+    /* The retry after a created-unlisted outcome must be READ-ONLY: no
+       signing, no broadcast - otherwise a degraded RPC would duplicate the
+       owner's event. */
+    fetchOrganizerEventIdsLive.mockResolvedValue([1, 2, 7]);
+    fetchEventLive.mockResolvedValue(eventView(7));
+
+    await act(async () => {
+      const promise = hooks.discover.mutateAsync({ organizer: ORG, input: createInput });
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(promise).resolves.toBe(7);
+    });
+
+    expect(mockCallRealm).not.toHaveBeenCalled();
+    expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
+  it("rejects honestly when the chain still has not listed the event", async () => {
+    fetchOrganizerEventIdsLive.mockRejectedValue(new Error("timeout"));
+
+    await act(async () => {
+      const promise = hooks.discover.mutateAsync({ organizer: ORG, input: createInput });
+      const expectation = expect(promise).rejects.toThrow(/still hasn't listed/i);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await expectation;
+    });
+    /* still nothing was signed */
+    expect(mockCallRealm).not.toHaveBeenCalled();
   });
 });
 

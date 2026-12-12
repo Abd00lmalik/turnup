@@ -73,32 +73,38 @@ beforeEach(() => {
   fetchOrganizerEventIdsLive
     .mockResolvedValueOnce([1, 2])
     .mockResolvedValue([1, 2, 7]);
-  fetchEventLive.mockReset().mockImplementation(async (id: number) =>
-    id === 7
-      ? {
-          id: 7,
-          name: "Gno Builders Meetup",
-          description: "",
-          organizer: ORG,
-          eventTime: 1_900_000_000,
-          location: FULL_ADDRESS,
-          onlineDetails: "",
-          depositUgnot: 5_000_000,
-          capacity: 20,
-          reservedCount: 0,
-          attendeesCount: 0,
-          reservationCutoff: 1_899_900_000,
-          checkInOpen: 1_899_990_000,
-          endTime: 1_900_005_000,
-          policy: 1,
-          beneficiary: "",
-          bondUgnot: 0,
-          status: 1,
-          outcome: 0,
-          locked: false,
-        }
-      : undefined,
-  );
+  fetchEventLive.mockReset().mockImplementation(async (id: number) => {
+    if (id !== 7) return undefined;
+    /* Build the view the realm would return FROM the submitted call args,
+       so the post-commit discovery positively matches (name, time,
+       capacity, deposit) exactly like the live flow. */
+    const call = adenaCallRealm.mock.calls.at(-1)?.[0] as
+      | { args: string[] }
+      | undefined;
+    const a = call?.args ?? [];
+    return {
+      id: 7,
+      name: a[0] ?? "Gno Builders Meetup",
+      description: a[1] ?? "",
+      organizer: ORG,
+      eventTime: Number(a[2] ?? 0),
+      location: a[3] ?? "",
+      onlineDetails: a[4] ?? "",
+      depositUgnot: Number(a[5] ?? 0),
+      capacity: Number(a[6] ?? 0),
+      reservedCount: 0,
+      attendeesCount: 0,
+      reservationCutoff: Number(a[7] ?? 0),
+      checkInOpen: Number(a[8] ?? 0),
+      endTime: Number(a[9] ?? 0),
+      policy: Number(a[10] ?? 1),
+      beneficiary: a[11] ?? "",
+      bondUgnot: 0,
+      status: 1,
+      outcome: 0,
+      locked: false,
+    };
+  });
   fetchEventQRLive.mockReset().mockResolvedValue("turnup://checkin/7/tu-places1");
   fetchPlaceSuggestions.mockReset().mockResolvedValue([
     {
@@ -124,7 +130,7 @@ async function selectGoogleLocation() {
   });
 
   const location = screen.getByLabelText(/^location$/i);
-  fireEvent.change(location, { target: { value: "Bayero Uni" } });
+  fireEvent.change(location, { target: { value: "Bayero Uni" });
   /* the suggestion appears after the debounce */
   const suggestion = await screen.findByText(
     "Bayero University Kano",

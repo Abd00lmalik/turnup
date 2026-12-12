@@ -8,12 +8,15 @@ import type { EventInfo } from "@/lib/types";
 
 /**
  * The live creation journey: the form submits a real Adena transaction,
- * the mutation resolves only after the transaction is committed on-chain
- * AND the new event is discovered by diffing the organizer's event IDs -
- * then the success screen shows the event name and the realm-issued
- * check-in QR (save / share / copy) without any navigation. A rejected
- * wallet approval or failed execution keeps the form and surfaces the
- * wallet's / realm's message.
+ * the mutation resolves once the transaction is committed on-chain
+ * (the wallet's commit evidence first, the bounded RPC confirmation as
+ * fallback) and the new event is discovered by a positive match - then
+ * the success screen shows the event name and the realm-issued check-in
+ * QR (save / share / copy) without any navigation. A rejected wallet
+ * approval or failed execution keeps the form and surfaces the wallet's
+ * / realm's message. A committed-but-unlisted event keeps the confirmed
+ * result with a read-only retry - never a failure and never a second
+ * transaction.
  */
 
 const ORG = "g1organizeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -95,7 +98,11 @@ function ui(withProbe = false) {
   }
   return (
     <ToastProvider>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
+        }
+      >
         <MemoryRouter initialEntries={["/app/create"]}>
           {withProbe && <PathProbe />}
           <CreateEventPage />
@@ -124,7 +131,9 @@ async function fillAndSubmit() {
   /* step 3: rules (defaults are valid) */
   fireEvent.click(await screen.findByRole("button", { name: /create event/i }));
 
-  return screen.findByText(/^Event confirmed on-chain$/);
+  /* The confirmed screen appears either immediately (ready) or after the
+     bounded discovery budget (~15s with failing reads, created-unlisted). */
+  return screen.findByText(/^Event confirmed on-chain$/, undefined, { timeout: 22_000 });
 }
 
 beforeEach(() => {
@@ -196,6 +205,116 @@ describe("CreateEventPage success screen (live journey)", () => {
     );
     expect(screen.getByText("Create an event")).toBeInTheDocument();
   });
+});
+
+describe("CreateEventPage when the chain is slow to list the confirmed event (created-unlisted)", () => {
+  /* The owner-reported freeze: the CreateEvent transaction committed, but
+     the degraded RPC could not list the event afterwards. The confirmed
+     transaction must be preserved - success screen with a READ-ONLY retry
+     - and no second transaction may ever be signed. */
+  it("keeps the confirmed result, shows the tx hash and a read-only Find-my-event retry", async () => {
+    /* every organizer read times out during the outage */
+    fetchOrganizerEventIdsLive.mockReset().mockRejectedValue(new Error("timeout"));
+    fetchEventLive.mockReset().mockResolvedValue(undefined);
+    fetchEventQRLive.mockReset().mockRejectedValue(new Error("timeout"));
+
+    render(ui());
+
+    await fillAndSubmit();
+
+    /* the confirmed screen (NOT an endless "Creating on-chain...") */
+    expect(screen.getByText("Gno Builders Meetup")).toBeInTheDocument();
+    expect(screen.getByText(/network is just slow to list it/i)).toBeInTheDocument();
+    expect(screen.getByText(/do not need to create it again/i)).toBeInTheDocument();
+    /* the committed transaction hash is shown for transparency */
+    expect(screen.getByText(HASH)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /find my event/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /go to dashboard/i }),
+    ).toBeInTheDocument();
+    /* no QR is claimed while the event is unlisted */
+    expect(screen.queryByText(QR_PAYLOAD)).not.toBeInTheDocument();
+  }, 20_000);
+
+  it("Find my event resolves the ID and shows the QR - without a second transaction", async () => {
+    fetchOrganizerEventIdsLive.mockReset().mockRejectedValue(new Error("timeout"));
+    fetchEventLive.mockReset().mockResolvedValue(undefined);
+    fetchEventQRLive.mockReset().mockRejectedValue(new Error("timeout"));
+
+    render(ui());
+
+    await fillAndSubmit();
+
+    /* the outage lifts: reads work again */
+    fetchOrganizerEventIdsLive.mockReset().mockResolvedValue([1, 2, 7]);
+    fetchEventLive.mockImplementation(async (id: number) =>
+      id === 7 ? eventViewFromCall(7) : undefined,
+    );
+    fetchEventQRLive.mockReset().mockResolvedValue(QR_PAYLOAD);
+
+    fireEvent.click(screen.getByRole("button", { name: /find my event/i }));
+
+    /* the full QR screen takes over */
+    expect(await screen.findByText(QR_PAYLOAD, undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save QR" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/save it or share it with attendees/i)).toBeInTheDocument();
+
+    /* exactly ONE CreateEvent transaction was ever signed - the retry is
+       read-only and cannot duplicate the owner's event */
+    expect(adenaCallRealm).toHaveBeenCalledTimes(1);
+    expect(adenaCallRealm).toHaveBeenCalledWith(
+      expect.objectContaining({ func: "CreateEvent" }),
+    );
+  }, 25_000);
+
+  it("surfaces an honest still-not-listed notice when the outage persists", async () => {
+    fetchOrganizerEventIdsLive.mockReset().mockRejectedValue(new Error("timeout"));
+    fetchEventLive.mockReset().mockResolvedValue(undefined);
+    fetchEventQRLive.mockReset().mockRejectedValue(new Error("timeout"));
+
+    render(ui());
+
+    await fillAndSubmit();
+
+    fireEvent.click(screen.getByRole("button", { name: /find my event/i }));
+
+    await waitFor(
+      () => expect(screen.getByText(/still catching up/i)).toBeInTheDocument(),
+      { timeout: 12_000 },
+    );
+    /* the confirmed screen is still there - retryable, never a failure */
+    expect(screen.getByText(HASH)).toBeInTheDocument();
+    expect(adenaCallRealm).toHaveBeenCalledTimes(1);
+  }, 30_000);
+});
+
+describe("CreateEventPage QR loading resilience", () => {
+  it("recovers the check-in QR with the Retry button when its read fails", async () => {
+    fetchEventQRLive.mockReset().mockRejectedValue(new Error("timeout"));
+
+    render(ui());
+
+    await fillAndSubmit();
+
+    /* the QR read failed into its recoverable error state (after React
+       Query's single retry) */
+    expect(
+      await screen.findByText(/could not be loaded here/i, undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Retry" }),
+    ).toBeInTheDocument();
+
+    /* the read recovers on the explicit retry */
+    fetchEventQRLive.mockReset().mockResolvedValue(QR_PAYLOAD);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText(QR_PAYLOAD, undefined, { timeout: 4000 })).toBeInTheDocument();
+  }, 15_000);
 });
 
 describe("CreateEventPage failures stay honest (live)", () => {

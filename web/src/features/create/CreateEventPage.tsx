@@ -9,8 +9,14 @@ import { useApp } from "@/lib/wallet/WalletProvider";
 import { QRDisplay } from "@/components/app/QRDisplay";
 import { LocationField } from "@/components/app/LocationField";
 import { useEventQR } from "@/hooks/useEvents";
-import { useCreateEvent, describeTxError, looksLikeAddress } from "@/hooks/useMutations";
+import {
+  useCreateEvent,
+  useDiscoverCreatedEvent,
+  describeTxError,
+  looksLikeAddress,
+} from "@/hooks/useMutations";
 import type { SelectedPlace } from "@/lib/places/geoapify";
+import type { CreateEventInput } from "@/lib/types";
 import { Policy, type PolicyValue } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -33,8 +39,13 @@ type Step = 1 | 2 | 3;
 
 /** What a successfully created event looks like to the success screen. */
 interface CreatedEvent {
-  id: number;
   name: string;
+  /** The committed CreateEvent transaction (shown for transparency). */
+  txHash: string;
+  /** Present once the chain lists the event; drives the QR screen. */
+  id?: number;
+  /** The submitted parameters - the read-only retry matches by them. */
+  input: CreateEventInput;
 }
 
 /** Create event - three steps, validated against the realm's creation guards. */
@@ -48,9 +59,12 @@ export function CreateEventPage() {
   const [step, setStep] = useState<Step>(1);
   /* Once the on-chain creation is confirmed, the form is replaced by the
      success screen with the organizer's check-in QR - no navigation
-     needed to reach it. */
+     needed to reach it. When the chain is slow to list the new event, the
+     confirmed transaction is still preserved (created-unlisted): the QR
+     arrives after a read-only "Find my event" retry, never a second tx. */
   const [created, setCreated] = useState<CreatedEvent | null>(null);
-  const qrQuery = useEventQR(created?.id ?? 0, Boolean(created));
+  const qrQuery = useEventQR(created?.id ?? 0, Boolean(created?.id));
+  const discoverAgain = useDiscoverCreatedEvent();
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -150,45 +164,159 @@ export function CreateEventPage() {
     );
   }
 
-  const submit = () =>
-    create.mutate(
-      {
-        name: name.trim(),
-        description: description.trim(),
-        eventTime: localInputToUnix(eventTime),
-        location: location.trim(),
-        onlineDetails: onlineDetails.trim(),
-        depositUgnot,
-        capacity: cap,
-        reservationCutoff: localInputToUnix(reservationCutoff),
-        checkInOpen: localInputToUnix(checkInOpen),
-        endTime: localInputToUnix(endTime),
-        policy,
-        beneficiary: policy === Policy.Beneficiary ? beneficiary.trim() : "",
-        bondUgnot,
-      },
-      {
-        onSuccess: (newId) => {
-          /* The mutation only resolves once the transaction committed and
-             the event is discoverable on-chain, so this is a real ID. */
-          setCreated({ id: newId, name: name.trim() });
+  const submit = () => {
+    const input: CreateEventInput = {
+      name: name.trim(),
+      description: description.trim(),
+      eventTime: localInputToUnix(eventTime),
+      location: location.trim(),
+      onlineDetails: onlineDetails.trim(),
+      depositUgnot,
+      capacity: cap,
+      reservationCutoff: localInputToUnix(reservationCutoff),
+      checkInOpen: localInputToUnix(checkInOpen),
+      endTime: localInputToUnix(endTime),
+      policy,
+      beneficiary: policy === Policy.Beneficiary ? beneficiary.trim() : "",
+      bondUgnot,
+    };
+    create.mutate(input, {
+      onSuccess: (result) => {
+        /* The transaction is committed on-chain in BOTH branches - the
+           event exists. "ready" additionally read back its ID, so the QR
+           screen renders immediately; "created-unlisted" keeps the
+           confirmed result and offers the read-only retry below. */
+        if (result.kind === "ready") {
+          setCreated({ id: result.eventId, name: input.name, txHash: result.txHash, input });
           toast({
             tone: "success",
             title: "Event created",
             description: "Confirmed on-chain. The check-in QR is ready below.",
           });
+        } else {
+          setCreated({ name: input.name, txHash: result.txHash, input });
+          toast({
+            tone: "warning",
+            title: "Event created on-chain",
+            description:
+              "The chain is slow to list it right now. Your event is safe - " +
+              "find it below or on your dashboard.",
+          });
+        }
+      },
+      onError: (e) => {
+        /* Precise outcome copy: a committed-but-unlisted event or a silent
+           wallet is NOT a failure - the toast tone and text say so. */
+        const { tone, title, description } = describeTxError(e);
+        toast({ tone, title, description });
+      },
+    });
+  };
+
+  /* Read-only retry when the confirmed event is not listed yet: this
+     re-runs ONLY the discovery read - it never signs or broadcasts a
+     second CreateEvent transaction. */
+  const retryFindEvent = () => {
+    if (!created || !wallet.address) return;
+    discoverAgain.mutate(
+      { organizer: wallet.address, input: created.input },
+      {
+        onSuccess: (id) => {
+          setCreated({ ...created, id });
+          toast({
+            tone: "success",
+            title: "Event found",
+            description: "Here is your organizer check-in QR.",
+          });
         },
-        onError: (e) => {
-          /* Precise outcome copy: a committed-but-unlisted event or a silent
-             wallet is NOT a failure - the toast tone and text say so. */
-          const { tone, title, description } = describeTxError(e);
-          toast({ tone, title, description });
+        onError: () => {
+          toast({
+            tone: "warning",
+            title: "Still not listed",
+            description:
+              "The chain is still catching up. Nothing was lost - try again " +
+              "in a moment or find it on your dashboard.",
+          });
         },
       },
     );
+  };
 
   if (created) {
-    /* ---- creation success screen: QR immediately, no navigation ---- */
+    /* ---- creation success screen ---- */
+    if (!created.id) {
+      /* Confirmed on-chain, but the chain has not listed the event yet
+         (degraded RPC): the transaction result is PRESERVED - the user
+         retries the read-only discovery or opens the dashboard. The
+         creation itself is never repeated. */
+      return (
+        <div className="mx-auto max-w-2xl space-y-6 pb-24 sm:pb-0">
+          <Card className="space-y-5 p-6">
+            <div className="flex items-start gap-3">
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-strong"
+                aria-hidden="true"
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20">
+                  <path
+                    d="M4.5 10.5l3.5 3.5 7.5-8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-success-strong">
+                  Event confirmed on-chain
+                </p>
+                <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">
+                  {created.name}
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                  Your event exists and the transaction committed - the
+                  network is just slow to list it right now. Nothing was
+                  lost, and you do not need to create it again.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-cream p-4">
+              <dl className="space-y-1 text-[12px]">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="shrink-0 text-ink-muted">Transaction</dt>
+                  <dd className="num min-w-0 truncate font-semibold text-ink">
+                    {created.txHash}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                className="flex-1"
+                onClick={retryFindEvent}
+                loading={discoverAgain.isPending}
+              >
+                {discoverAgain.isPending ? "Looking for your event…" : "Find my event"}
+              </Button>
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => navigate("/app/dashboard")}
+              >
+                Go to dashboard
+              </Button>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+
+    /* The event is listed: show the organizer check-in QR immediately,
+       no navigation needed to reach it. */
     return (
       <div className="mx-auto max-w-2xl space-y-6 pb-24 sm:pb-0">
         <Card className="space-y-5 p-6">
@@ -232,10 +360,19 @@ export function CreateEventPage() {
                 caption="Organizer check-in QR - one shared code for every reservation holder."
               />
             ) : qrQuery.isError ? (
-              <p className="py-8 text-center text-[13px] text-ink-muted">
-                The check-in code could not be loaded here. Find it on the
-                event's manage page.
-              </p>
+              <div className="flex flex-col items-center gap-3 py-6 text-center">
+                <p className="text-[13px] text-ink-muted">
+                  The check-in code could not be loaded here. Retry, or find
+                  it on the event's manage page.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void qrQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
             ) : (
               <p className="py-8 text-[13px] text-ink-muted">Loading check-in QR…</p>
             )}
