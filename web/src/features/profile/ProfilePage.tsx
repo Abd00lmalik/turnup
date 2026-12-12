@@ -4,7 +4,7 @@ import { LogoMark } from "@/design/Logo";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useConnectWallet } from "@/components/app/ConnectWallet";
 import { usePreviewMode } from "@/lib/preview/PreviewProvider";
-import { CHAIN_ID, GNO_RPC_URL, REALM_PATH, GOOGLE_MAPS_API_KEY } from "@/lib/config";
+import { CHAIN_ID, GNO_RPC_URL, REALM_PATH, GEOAPIFY_API_KEY } from "@/lib/config";
 import { copyText, formatGnot, shortAddress } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
@@ -120,9 +120,9 @@ export function ProfilePage() {
             </dd>
           </div>
           <div className="flex items-start justify-between gap-3">
-            <dt className="shrink-0 text-ink-muted">Google Maps places</dt>
+            <dt className="shrink-0 text-ink-muted">Geoapify places</dt>
             <dd className="min-w-0 text-right font-semibold text-ink">
-              {GOOGLE_MAPS_API_KEY ? "Configured" : "Not configured (manual entry)"}
+              {GEOAPIFY_API_KEY ? "Configured" : "Not configured (manual entry)"}
             </dd>
           </div>
         </dl>

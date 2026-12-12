@@ -2,14 +2,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocationField } from "@/components/app/LocationField";
-import type { SelectedPlace } from "@/lib/places/googlePlaces";
+import type { SelectedPlace } from "@/lib/places/geoapify";
 
 /**
- * Google Places Autocomplete (New) field: typing shows real
- * suggestions, selecting one populates the field with the complete
- * formatted address (and captures place ID + coordinates), manual
- * typing always remains possible, and every API failure degrades to
- * the manual input instead of breaking.
+ * Geoapify autocomplete field: typing shows real suggestions,
+ * selecting one populates the field with the complete formatted
+ * address (and captures place ID + coordinates + Geoapify metadata),
+ * manual typing always remains possible, and every API failure
+ * degrades to the manual input instead of breaking.
  *
  * The places module is mocked at its function surface; the component
  * logic (debounce, keyboard nav, fallbacks) is fully exercised.
@@ -17,8 +17,8 @@ import type { SelectedPlace } from "@/lib/places/googlePlaces";
 
 const fetchPlaceSuggestions = vi.fn();
 const resolveSelectedPlace = vi.fn();
-vi.mock("@/lib/places/googlePlaces", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/places/googlePlaces")>();
+vi.mock("@/lib/places/geoapify", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/places/geoapify")>();
   return {
     ...actual,
     placesConfigured: () => true,
@@ -59,8 +59,8 @@ function Harness(props: {
   );
 }
 
-describe("LocationField (Google Places Autocomplete)", () => {
-  it("shows Google Maps suggestions while typing", async () => {
+describe("LocationField (Geoapify autocomplete)", () => {
+  it("shows Geoapify suggestions while typing", async () => {
     fetchPlaceSuggestions.mockResolvedValue([
       {
         text: "Bayero University Kano, Gwarzo Rd",
@@ -124,6 +124,17 @@ describe("LocationField (Google Places Autocomplete)", () => {
       target: { value: "My private venue" },
     });
     expect(onChange).toHaveBeenCalledWith("My private venue");
+  });
+
+  it("shows an explicit empty-result hint when the search finds nothing", async () => {
+    fetchPlaceSuggestions.mockResolvedValue([]);
+    render(<Harness />);
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "Xyzzy nowhere place" },
+    });
+
+    await screen.findByText(/no matching places yet/i, {}, { timeout: 3000 });
   });
 
   it("degrades to manual input with a clear hint when the API fails", async () => {

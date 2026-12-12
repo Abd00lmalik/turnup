@@ -46,7 +46,7 @@ Configuration lives in `.env` (see `.env.example`):
 - `VITE_CHAIN_ID` - chain the wallet must be on (default `onyx-1`)
 - `VITE_REALM_PATH` - deployed realm path (default: the deployed
   TurnUp realm on Onyx, built into the code)
-- `VITE_GOOGLE_MAPS_API_KEY` - optional browser key for Google Places
+- `VITE_GEOAPIFY_API_KEY` - optional browser key for Geoapify
   autocomplete in the create form (see below)
 
 ## Architecture
@@ -155,30 +155,32 @@ needs URL rewriting for deep links (all routes serve `index.html`).
 | `VITE_REALM_PATH` | No | Deployed TurnUp realm path. **Defaults to the deployed Onyx realm baked into the code**, so the app runs on live data with no configuration at all. | `gno.land/r/g1yuskx807uvzwryy5eg559mxrnrg55hxrwsnspr/turnup` |
 | `VITE_GNO_RPC_URL` | No | Read-only Gno RPC endpoint for all on-chain queries. Defaults to the Onyx testnet RPC. | `https://rpc.onyx.testnets.gno.land:443` |
 | `VITE_CHAIN_ID` | No | Chain the connected wallet is expected to be on. Defaults to `onyx-1`. | `onyx-1` |
-| `VITE_GOOGLE_MAPS_API_KEY` | No | Browser-side Google Maps key for location autocomplete (Places API New). Without it the location field stays manual. | (browser key with referrer restriction) |
+| `VITE_GEOAPIFY_API_KEY` | No | Browser-side Geoapify key for location autocomplete (Geocoding Autocomplete API). Without it the location field stays manual. | (browser key with referrer restriction) |
 
 All four are compile-time constants (Vite inlines `VITE_*` at build
 time), so changing them requires a redeploy. The first three carry
 working built-in defaults: **a bare Vercel project with zero environment
 variables runs on live Onyx data**.
 
-### Google Maps Places (owner setup)
+### Geoapify places (owner setup)
 
-The create form's location field offers Google Maps suggestions when
-`VITE_GOOGLE_MAPS_API_KEY` is configured at build time. It uses the
-current Places API (New) surface (`AutocompleteSuggestion.fetchAutocompleteSuggestions`
-via `@googlemaps/js-api-loader`); the legacy Autocomplete widget is
-deprecated and is not used. Exact owner actions (one-time):
+The create form's location field offers Geoapify suggestions when
+`VITE_GEOAPIFY_API_KEY` is configured at build time. It calls the
+Geoapify Geocoding Autocomplete API
+(`https://api.geoapify.com/v1/geocode/autocomplete`) directly from the
+browser - no Google Cloud billing involved. Exact owner actions
+(one-time):
 
-1. Google Cloud Console -> enable **Maps JavaScript API** and
-   **Places API (New)** on your project.
-2. Enable billing on the project (suggestions are billed per request).
-3. Create an **API key**, then restrict it: **HTTP referrers** with
-   entries for your deployment (e.g. `turnupnow.vercel.app/*` and your
-   preview URLs), and **API restrictions** to the two APIs above. This
-   is a browser key by design - never put a server-side secret here.
-4. Vercel -> Project -> Settings -> Environment Variables: add
-   `VITE_GOOGLE_MAPS_API_KEY` for Production and Preview, then
+1. Create a free account at **geoapify.com** and generate an API key
+   (the free plan includes a daily request quota for autocomplete;
+   no credit card).
+2. In the Geoapify dashboard restrict the key with **URL
+   restrictions** for your deployment (e.g. `turnupnow.vercel.app/*`
+   and your preview URLs). This is a browser key by design - never
+   put a server-side secret here.
+3. Vercel -> Project -> Settings -> Environment Variables: add
+   `VITE_GEOAPIFY_API_KEY` for Production and Preview (and remove the
+   now-unused `VITE_GOOGLE_MAPS_API_KEY` if present), then
    **redeploy** (the value is inlined at build time).
 
 Without the key nothing breaks: the field falls back to manual entry

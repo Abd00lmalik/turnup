@@ -6,8 +6,8 @@ import { CreateEventPage } from "@/features/create/CreateEventPage";
 import { ToastProvider } from "@/components/ui/Toast";
 
 /**
- * The Google Maps location journey in the create form: the organizer
- * types a venue, Google suggestions appear, selecting one populates the
+ * The Geoapify location journey in the create form: the organizer
+ * types a venue, Geoapify suggestions appear, selecting one populates the
  * complete formatted address, and the SAVED event carries that address.
  * Manual entry remains available as the fallback when the API is not
  * configured or fails.
@@ -34,11 +34,11 @@ vi.mock("@/lib/gno/views", () => ({
   fetchEventQRLive: (...a: unknown[]) => fetchEventQRLive(...a),
 }));
 
-/* Google Places surface: configured with one Kano venue by default. */
+/* Geoapify surface: configured with one Kano venue by default. */
 const fetchPlaceSuggestions = vi.fn();
 const resolveSelectedPlace = vi.fn();
-vi.mock("@/lib/places/googlePlaces", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/places/googlePlaces")>();
+vi.mock("@/lib/places/geoapify", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/places/geoapify")>();
   return {
     ...actual,
     placesConfigured: () => true,

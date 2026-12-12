@@ -6,19 +6,18 @@ import {
 } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/cn";
-import type { SelectedPlace } from "@/lib/places/googlePlaces";
+import type { PlaceSuggestion, SelectedPlace } from "@/lib/places/geoapify";
 
 /**
- * LocationField - event location with Google Places Autocomplete (New).
+ * LocationField - event location with Geoapify autocomplete.
  *
  * Behavior:
- *  - typing shows real Google Maps suggestions (venues, addresses);
+ *  - typing shows real Geoapify suggestions (venues, addresses);
  *  - selecting one resolves the full place (formatted address, venue
- *    name, place ID, coordinates) and populates the field with the
- *    complete formatted address;
+ *    name, place ID, coordinates, Geoapify metadata) and populates the
+ *    field with the complete formatted address;
  *  - manual typing always stays possible (fallback when the API key is
- *    not configured, the API fails to load, or the venue is not on
- *    Google Maps);
+ *    not configured, the API fails, or the venue is not found);
  *  - nothing here crashes on API errors: the field silently degrades to
  *    the manual input and says so.
  */
@@ -27,7 +26,7 @@ export interface LocationFieldProps {
   label?: string;
   value: string;
   onChange: (value: string) => void;
-  /** Notifies the parent of the resolved Google place metadata. */
+  /** Notifies the parent of the resolved place metadata. */
   onPlaceSelected?: (place: SelectedPlace | null) => void;
   hint?: string;
   error?: string;
@@ -35,7 +34,7 @@ export interface LocationFieldProps {
   disabled?: boolean;
 }
 
-/** Debounce for suggestion fetches (keeps Places API usage sane). */
+/** Debounce for suggestion fetches (keeps Geoapify API usage sane). */
 const SUGGEST_DEBOUNCE_MS = 350;
 const MIN_SUGGEST_INPUT = 3;
 
@@ -50,32 +49,31 @@ export function LocationField({
   disabled,
 }: LocationFieldProps) {
   const listId = useId();
-  const [suggestions, setSuggestions] = useState<
-    Array<{ text: string; mainText: string; secondaryText: string; placeId: string }>
-  >([]);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [noResults, setNoResults] = useState(false);
   const [selected, setSelected] = useState<SelectedPlace | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   /* Lazy-import the places module so pages that never open the create
      form do not pay for the loader chunk. */
   const [placesApi, setPlacesApi] = useState<{
-    suggestions: (input: string) => Promise<typeof suggestions>;
-    resolve: (placeId: string) => Promise<SelectedPlace>;
+    suggestions: (input: string) => Promise<PlaceSuggestion[]>;
+    resolve: (s: PlaceSuggestion) => Promise<SelectedPlace> | SelectedPlace;
     configured: boolean;
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const mod = await import("@/lib/places/googlePlaces");
+        const mod = await import("@/lib/places/geoapify");
         if (cancelled) return;
         setPlacesApi({
           suggestions: (input) => mod.fetchPlaceSuggestions(input),
-          resolve: (placeId) => mod.resolveSelectedPlace(placeId),
+          resolve: (s) => mod.resolveSelectedPlace(s),
           configured: mod.placesConfigured(),
         });
       } catch {
@@ -94,9 +92,11 @@ export function LocationField({
     if (q.length < MIN_SUGGEST_INPUT) {
       setSuggestions([]);
       setOpen(false);
+      setNoResults(false);
       return;
     }
     let cancelled = false;
+    setNoResults(false);
     setLoadingSuggestions(true);
     const t = window.setTimeout(() => {
       placesApi
@@ -106,14 +106,16 @@ export function LocationField({
           setSuggestions(list);
           setOpen(list.length > 0);
           setActiveIndex(-1);
+          setNoResults(list.length === 0);
           setPlacesError(null);
         })
         .catch(() => {
           if (cancelled) return;
           setSuggestions([]);
           setOpen(false);
+          setNoResults(false);
           setPlacesError(
-            "Google Maps suggestions are unavailable right now. You can still type the location manually.",
+            "Location suggestions are unavailable right now. You can still type the location manually.",
           );
         })
         .finally(() => {
@@ -138,15 +140,16 @@ export function LocationField({
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
-  const selectSuggestion = async (placeId: string) => {
+  const selectSuggestion = async (suggestion: PlaceSuggestion) => {
     setOpen(false);
     setSuggestions([]);
     if (!placesApi) return;
     try {
-      const place = await placesApi.resolve(placeId);
+      const place = await placesApi.resolve(suggestion);
       setSelected(place);
+      setNoResults(false);
       onPlaceSelected?.(place);
-      const { locationDisplayName } = await import("@/lib/places/googlePlaces");
+      const { locationDisplayName } = await import("@/lib/places/geoapify");
       onChange(locationDisplayName(place));
     } catch {
       setPlacesError(
@@ -174,7 +177,7 @@ export function LocationField({
     } else if (e.key === "Enter" && activeIndex >= 0) {
       e.preventDefault();
       const s = suggestions[activeIndex];
-      if (s) void selectSuggestion(s.placeId);
+      if (s) void selectSuggestion(s);
     } else if (e.key === "Escape") {
       setOpen(false);
     }
@@ -186,10 +189,12 @@ export function LocationField({
     (placesApi === null
       ? hint
       : placesApi.configured
-        ? selected
-          ? undefined
-          : hint ?? "Pick a Google Maps suggestion, or type the address manually"
-        : "Google Maps suggestions are not configured - enter the location manually");
+        ? noResults
+          ? "No matching places yet - keep typing or enter the address manually."
+          : selected
+            ? undefined
+            : hint ?? "Pick a suggestion, or type the address manually"
+        : "Location suggestions are not configured - enter the location manually");
 
   return (
     <div ref={boxRef} className="relative w-full">
@@ -234,14 +239,14 @@ export function LocationField({
         <ul
           id={`${listId}-listbox`}
           role="listbox"
-          aria-label="Google Maps suggestions"
+          aria-label="Location suggestions"
           className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-xl border border-border bg-surface py-1 shadow-card"
         >
           {suggestions.map((s, i) => (
             <li key={s.placeId} role="option" aria-selected={i === activeIndex}>
               <button
                 type="button"
-                onClick={() => void selectSuggestion(s.placeId)}
+                onClick={() => void selectSuggestion(s)}
                 onMouseEnter={() => setActiveIndex(i)}
                 className={cn(
                   "flex w-full flex-col items-start gap-0.5 px-3.5 py-2 text-left",
@@ -262,7 +267,7 @@ export function LocationField({
 
       {selected && (
         <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted">
-          <Badge tone="success">Google Maps place</Badge>
+          <Badge tone="success">Geoapify place</Badge>
           <span className="num">
             {selected.lat !== undefined && selected.lng !== undefined
               ? `${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`

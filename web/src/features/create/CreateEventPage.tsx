@@ -10,7 +10,7 @@ import { QRDisplay } from "@/components/app/QRDisplay";
 import { LocationField } from "@/components/app/LocationField";
 import { useEventQR } from "@/hooks/useEvents";
 import { useCreateEvent, describeTxError, looksLikeAddress } from "@/hooks/useMutations";
-import type { SelectedPlace } from "@/lib/places/googlePlaces";
+import type { SelectedPlace } from "@/lib/places/geoapify";
 import { Policy, type PolicyValue } from "@/lib/gno/constants";
 import { formatDateTime, formatGnot } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -55,9 +55,10 @@ export function CreateEventPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
-  /* Metadata of the Google Maps place the organizer picked (venue name,
-     place ID, coordinates). The on-chain field stores the display
-     string; these are captured for the form preview and diagnostics. */
+  /* Metadata of the Geoapify place the organizer picked (venue name,
+     place ID, coordinates, Geoapify metadata). The on-chain field
+     stores the display string; these are captured for the form preview
+     and diagnostics. */
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [onlineDetails, setOnlineDetails] = useState("");
 

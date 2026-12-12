@@ -59,7 +59,7 @@ function guardedFetch(...[input, init]: FetchArgs): Promise<Response> {
   const url = requestUrl(input);
 
   /* Only bound requests that go to the configured Gno RPC; everything
-     else (fonts, wallet bridge, Google Maps) keeps default behavior. */
+     else (fonts, wallet bridge, Geoapify) keeps default behavior. */
   if (!url.startsWith(RPC_URL_PREFIX)) {
     return window.fetch(input, init);
   }
