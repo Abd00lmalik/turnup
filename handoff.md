@@ -730,17 +730,22 @@ shared QR cannot prove physical presence.
   Phase 4.11 (`49f7904`..`913f4ec`, fix-work tip) confirmed on the
   remote via `git ls-remote` on 2026-12-11 after re-provisioning a
   fresh fine-grained PAT; authenticated `git push origin main` returns
-  `Everything up-to-date`. Phase 4.12 (`deabbf8` + this handoff
-  restoration) is pushed through the same post-commit hook on
-  2026-12-12.
-  DEPLOYMENT NOTE (2026-12-12): as of ~25 minutes after the push,
-  production (turnupnow.vercel.app) still served the Phase 4.11 bundle
-  (`index-BRI8yPIa.js`); the Vercel build for `88d8867` had not gone
-  live (no Vercel token in this sandbox to inspect the dashboard). If
-  it stays that way, check the Vercel project for a queued/failed build
-  and trigger a redeploy; then verify the deployed bundle contains the
-  Phase 4.12 marker (grep "Live refresh paused" in the served JS or
-  check the profile wallet card truncates on a 320px phone).
+  `Everything up-to-date`. Phase 4.12 tip (`eacfd6b`) verified on the
+  remote via `git ls-remote` on 2026-12-12 after re-provisioning the
+  credential store with a fresh fine-grained PAT (the sandbox store
+  file does not survive sandbox recycling); authenticated
+  `git push origin main` returns `Everything up-to-date`.
+  DEPLOYMENT NOTE (updated 2026-12-12, later re-check): production
+  (turnupnow.vercel.app) STILL serves the Phase 4.11 bundle
+  (`index-BRI8yPIa.js`) and the served JS contains zero occurrences of
+  the Phase 4.12 marker ("Live refresh paused"); the Vercel build for
+  `88d8867`/`eacfd6b` had not gone live ~25 minutes after the push and
+  still had not on a later re-check the same day. The sandbox has no
+  Vercel token, so this cannot be fixed from here. Owner action: open
+  the Vercel dashboard, look for a queued/stuck/failed build for
+  `main`, trigger a redeploy, then verify the served bundle is no
+  longer `index-BRI8yPIa.js` and "Live refresh paused" appears in the
+  served JS (or the profile wallet card truncates on a 320px phone).
 - **Uncommitted changes:** none.
 - **Push status:** working. The post-commit hook (`.githooks/post-commit`,
   wired via `core.hookspath=.githooks` in `.git/config` - note the
