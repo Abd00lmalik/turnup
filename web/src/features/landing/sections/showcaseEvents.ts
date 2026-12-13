@@ -97,5 +97,19 @@ export function showcaseEvents(): EventInfo[] {
       "Ado Bayero Mall Food Court, Zoo Road, Kano",
       3, 18, 3, 1_000_000, 16, 11, Policy.Attendees,
     ),
+    ev(
+      915,
+      "Port Harcourt Weekend Photowalk",
+      "Early-morning photowalk through the park and waterfront: golden-hour shots, a coffee stop, and a friendly critique circle at the end. All cameras welcome - phones included.",
+      "Port Harcourt Pleasure Park, Aba Road Expressway, Port Harcourt",
+      6, 7, 3, 1_000_000, 20, 9, Policy.Attendees,
+    ),
+    ev(
+      916,
+      "Ibadan Afrobeats Dance Class - Beginners Welcome",
+      "One beginner-friendly session, one routine, zero judgment. Learn the moves before the next wedding season; your deposit refunds the moment you check in at the door.",
+      "Kakanfo Inn Conference Centre, Obafemi Awolowo Way, Bodija, Ibadan",
+      4, 16, 2, 1_500_000, 15, 14, Policy.Organizer,
+    ),
   ];
 }
