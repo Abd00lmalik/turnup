@@ -12,11 +12,15 @@ import { Card } from "@/components/ui/Card";
 export function SectionErrorState({
   title = "Could not reach the chain",
   description = "The Onyx network did not answer in time. Your wallet and the chain are fine - this is a connection problem.",
+  hint,
   onRetry,
   retryLabel = "Retry",
 }: {
   title?: string;
   description?: string;
+  /** Optional reassurance line under the description (e.g. the
+      automatic background-retry cadence). */
+  hint?: string;
   onRetry?: () => void;
   retryLabel?: string;
 }) {
@@ -28,6 +32,11 @@ export function SectionErrorState({
       <p className="max-w-md text-[13px] leading-relaxed text-ink-muted">
         {description}
       </p>
+      {hint && (
+        <p className="max-w-md text-[12px] leading-relaxed text-ink-muted/90">
+          {hint}
+        </p>
+      )}
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
           {retryLabel}

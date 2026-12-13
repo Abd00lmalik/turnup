@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
@@ -13,6 +14,8 @@ import {
   queryErrorMessage,
 } from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
+import { usePreviewMode } from "@/lib/preview/PreviewProvider";
+import { landingDemoEvents } from "@/lib/preview/demoEvents";
 import { useDiscovery, useMySpots } from "@/hooks/useEvents";
 import { classifyEvent } from "@/lib/events/categorize";
 import { useNow } from "@/hooks/useNow";
@@ -27,6 +30,55 @@ function greeting(): string {
   return "Good evening";
 }
 
+/**
+ * The landing-page demo grid (owner-approved 2026-12-13): the labeled
+ * sample events, shown ONLY when "What's on" has no real open events -
+ * either the realm lists none or Onyx is unreachable. Opening one turns
+ * on the ordinary Preview mode (unmistakable banner included) so the
+ * sample is explorable but never mistaken for chain state.
+ */
+function DemoEventsSection({
+  demoEvents,
+  intro,
+}: {
+  demoEvents: import("@/lib/types").EventInfo[];
+  intro: string;
+}) {
+  const { setPreview } = usePreviewMode();
+  const navigate = useNavigate();
+
+  if (demoEvents.length === 0) return null;
+
+  const openDemo = (id: number) => {
+    setPreview(true);
+    navigate(`/app/events/${id}`);
+  };
+
+  return (
+    <div>
+      <p className="text-[13px] font-semibold leading-relaxed text-ink-muted">
+        {intro}{" "}
+        <span className="font-bold text-ink">Sample events - not on the
+          blockchain.</span>{" "}
+        Tap one to explore it in Preview mode.
+      </p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {demoEvents.map((event) => (
+          <button
+            key={event.id}
+            type="button"
+            onClick={() => openDemo(event.id)}
+            className="block cursor-pointer rounded-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            aria-label={`Open sample event: ${event.name} (enters Preview mode)`}
+          >
+            <EventCard event={event} interactive={false} className="h-full transition-shadow hover:shadow-md" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Home - personal starting point: next spot, deposits at a glance, what's on. */
 export function HomePage() {
   const navigate = useNavigate();
@@ -34,6 +86,8 @@ export function HomePage() {
   const events = useDiscovery();
   const { pairs, isLoading: spotsLoading } = useMySpots();
   const nowSec = useNow(1_000) / 1000;
+
+  const demoEvents = useMemo(() => landingDemoEvents(nowSec), [nowSec]);
 
   const activeSpots =
     pairs?.filter((p) => p.reservation.state === ReservationState.Active) ?? [];
@@ -149,11 +203,18 @@ export function HomePage() {
             </div>
           ) : (
             /* First load failed with nothing to show: an honest error with
-               a retry - never an endless skeleton and never sample data. */
-            <div className="mt-3">
+               a retry - never an endless skeleton - plus the clearly
+               labeled samples so the landing page is never dead while
+               Onyx is unreachable (owner-approved 2026-12-13). */
+            <div className="mt-3 space-y-4">
               <SectionErrorState
                 description={queryErrorMessage(events.error)}
+                hint="No need to reload - the app keeps retrying every 20 seconds and clears itself as soon as Onyx answers."
                 onRetry={() => void events.refetch()}
+              />
+              <DemoEventsSection
+                demoEvents={demoEvents}
+                intro="While the chain is unreachable, here is what hosting on TurnUp looks like."
               />
             </div>
           )
@@ -166,15 +227,19 @@ export function HomePage() {
               </div>
             )}
             {openPhase.length === 0 ? (
-              <div className="mt-3">
+              <div className="mt-3 space-y-4">
                 <SectionEmptyState
                   title="No open events right now"
-                  description="Nothing is accepting reservations at the moment. Check the other categories on Explore, or host the next one yourself."
+                  description="Nothing is accepting reservations at the moment. Be the first to host the next one - or browse the samples below to see how a TurnUp event looks."
                   action={
                     <Button size="sm" onClick={() => navigate("/app/create")}>
                       Create an event
                     </Button>
                   }
+                />
+                <DemoEventsSection
+                  demoEvents={demoEvents}
+                  intro="Here is what your event could look like."
                 />
               </div>
             ) : (

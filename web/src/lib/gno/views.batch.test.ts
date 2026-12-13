@@ -220,4 +220,23 @@ describe("batched discovery reads", () => {
     expect(batches).toHaveLength(3);
     expect(events).toHaveLength(0); /* all zero events are dropped */
   });
+
+  it("surfaces an error - not a fake empty list - when every batch request fails mid-read", async () => {
+    /* AllEventIDs answers (chain was up), then every EventView batch
+       times out: the flapping-RPC pattern. Reporting "no events" would
+       be a lie; the read must reject so the section shows the honest
+       error + retry state. */
+    const ids = Array.from({ length: 3 }, (_, i) => tvUint64(i + 1));
+    expressions.length = 0;
+    evaluateExpressionJSON.mockImplementation(async (_pkg: string, expr: string) => {
+      expressions.push(expr);
+      if (expr === "AllEventIDs()") {
+        return { results: [rawListEntry(ids)] };
+      }
+      throw new Error("AbortError: The operation was aborted due to timeout");
+    });
+
+    const { fetchEventsLive } = await loadViews();
+    await expect(fetchEventsLive()).rejects.toThrow(/did not answer in time/i);
+  });
 });

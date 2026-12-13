@@ -237,13 +237,28 @@ export async function fetchEventsLive(): Promise<EventInfo[]> {
     chunks.push(ids.slice(i, i + EVENT_BATCH_SIZE));
   }
 
+  /* Batch REQUEST failures are counted separately from decode
+     failures: AllEventIDs answered, so the chain was up a moment ago -
+     if EVERY batch request then fails, the RPC went dark mid-read
+     (the flapping-outage pattern). That must surface as an error, not
+     as an empty event list pretending the realm has nothing on. */
+  let requestFailures = 0;
   const batches = await Promise.all(
     chunks.map((chunkIds) =>
       evalArray(eventBatchExpression(chunkIds))
         .then((values) => parseEventBatch(values))
-        .catch(() => chunkIds.map(() => null)),
+        .catch(() => {
+          requestFailures += 1;
+          return chunkIds.map(() => null);
+        }),
     ),
   );
+
+  if (chunks.length > 0 && requestFailures === chunks.length) {
+    throw new Error(
+      "The Onyx network did not answer in time. This is usually temporary - retrying normally works.",
+    );
+  }
 
   return batches
     .flat()
