@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +37,12 @@ function unixToLocalInput(sec: number): string {
 
 type Step = 1 | 2 | 3;
 
+/** How long the creation may pend before the waiting hint shows under
+ * the button. The chain watchdog (useCreateEvent) resolves a silent
+ * wallet after ~RECOVERY_GRACE_MS, so the hint appears while that
+ * rescue is already in flight. */
+const PENDING_HINT_MS = 15_000;
+
 /** What a successfully created event looks like to the success screen. */
 interface CreatedEvent {
   name: string;
@@ -65,6 +71,21 @@ export function CreateEventPage() {
   const [created, setCreated] = useState<CreatedEvent | null>(null);
   const qrQuery = useEventQR(created?.id ?? 0, Boolean(created?.id));
   const discoverAgain = useDiscoverCreatedEvent();
+
+  /* While the creation runs longer than expected, reassure the user
+     instead of leaving a bare spinner: a mobile wallet can approve,
+     broadcast and then never report back, and the app is meanwhile
+     checking the chain for the new event (see useCreateEvent's chain
+     watchdog - the QR still arrives). */
+  const [pendingLong, setPendingLong] = useState(false);
+  useEffect(() => {
+    if (!create.isPending) {
+      setPendingLong(false);
+      return;
+    }
+    const t = setTimeout(() => setPendingLong(true), PENDING_HINT_MS);
+    return () => clearTimeout(t);
+  }, [create.isPending]);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -191,7 +212,9 @@ export function CreateEventPage() {
           toast({
             tone: "success",
             title: "Event created",
-            description: "Confirmed on-chain. The check-in QR is ready below.",
+            description: result.txHash
+              ? "Confirmed on-chain. The check-in QR is ready below."
+              : "Confirmed on-chain after a slow wallet response. The check-in QR is ready below.",
           });
         } else {
           setCreated({ name: input.name, txHash: result.txHash, input });
@@ -686,6 +709,17 @@ export function CreateEventPage() {
           </Button>
         )}
       </div>
+      {create.isPending && pendingLong && (
+        <p
+          role="status"
+          className="mx-auto max-w-md text-center text-[13px] leading-relaxed text-ink-muted"
+        >
+          Taking longer than usual. If you approved in your wallet, the
+          event is usually already on-chain - we are checking the chain
+          and will show your check-in QR here. Keep this page open and do
+          not create the event again.
+        </p>
+      )}
     </div>
   );
 }

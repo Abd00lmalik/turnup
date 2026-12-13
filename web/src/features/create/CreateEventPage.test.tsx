@@ -29,9 +29,13 @@ vi.mock("@/lib/wallet/WalletProvider", () => ({
   useApp: () => appState,
 }));
 
-/* Adena: submission surface mocked, error classes real. */
-const adenaCallRealm = vi.fn();
-const confirmTransaction = vi.fn();
+/* Adena: submission surface mocked, error classes real. Hoisted because
+   useMutations imports the wallet module statically, so the mock
+   factory runs before the test body - the fns must exist by then. */
+const { adenaCallRealm, confirmTransaction } = vi.hoisted(() => ({
+  adenaCallRealm: vi.fn(),
+  confirmTransaction: vi.fn(),
+}));
 vi.mock("@/lib/wallet/adena", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wallet/adena")>();
   return { ...actual, adenaCallRealm, confirmTransaction };
@@ -315,6 +319,65 @@ describe("CreateEventPage QR loading resilience", () => {
 
     expect(await screen.findByText(QR_PAYLOAD, undefined, { timeout: 4000 })).toBeInTheDocument();
   }, 15_000);
+});
+
+describe("CreateEventPage when the wallet approves but never reports back (owner-reported freeze)", () => {
+  /* Production evidence (Dec 13): the wallet approved and broadcast -
+     event #45 exists on-chain with the exact submitted parameters - but
+     its bridge never resolved the page's request, so the app sat on
+     "Creating on-chain…" and the organizer QR never appeared. The chain
+     watchdog must find the event read-only and reach the QR screen
+     without any resubmission. */
+  it("shows the waiting hint, then checks the chain itself and reaches the check-in QR", async () => {
+    adenaCallRealm.mockReset().mockReturnValue(new Promise(() => {})); /* never settles */
+    fetchOrganizerEventIdsLive.mockReset()
+      .mockResolvedValueOnce([1, 2]) /* pre-submit snapshot */
+      .mockResolvedValue([1, 2, 45]); /* the creation landed on-chain */
+    fetchEventLive.mockReset().mockImplementation(async (id: number) =>
+      id === 45 ? eventViewFromCall(45) : undefined,
+    );
+    fetchEventQRLive.mockReset().mockResolvedValue(QR_PAYLOAD);
+
+    render(ui());
+
+    fireEvent.change(screen.getByLabelText(/event name/i), {
+      target: { value: "DevFest" },
+    });
+    fireEvent.change(screen.getByLabelText(/^location$/i), {
+      target: { value: "Kano" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: /create event/i }));
+
+    /* the reassurance hint replaces the bare spinner while the
+       watchdog rescue is in flight */
+    expect(
+      await screen.findByText(/taking longer than usual/i, undefined, {
+        timeout: 20_000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/do not create the event again/i),
+    ).toBeInTheDocument();
+
+    /* the watchdog resolves "ready" from the chain and the full QR
+       screen takes over - no endless "Creating on-chain…" */
+    expect(
+      await screen.findByText(QR_PAYLOAD, undefined, { timeout: 15_000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("DevFest")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/taking longer than usual/i),
+    ).not.toBeInTheDocument();
+
+    /* exactly ONE CreateEvent transaction was ever signed - the rescue
+       is read-only and cannot duplicate the owner's event */
+    expect(adenaCallRealm).toHaveBeenCalledTimes(1);
+    expect(adenaCallRealm).toHaveBeenCalledWith(
+      expect.objectContaining({ func: "CreateEvent" }),
+    );
+  }, 60_000);
 });
 
 describe("CreateEventPage failures stay honest (live)", () => {

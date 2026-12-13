@@ -2,6 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { looksLikeAddress } from "@/lib/format";
 import type { CreateEventInput } from "@/lib/types";
+import {
+  AdenaError,
+  AdenaSilentError,
+  TxPendingError,
+} from "@/lib/wallet/adena";
 
 /**
  * Mutation hooks - every state-changing user action goes through here.
@@ -27,6 +32,17 @@ import type { CreateEventInput } from "@/lib/types";
  * transaction itself is confirmed. The unlisted state carries the tx hash
  * and a read-only retry (useDiscoverCreatedEvent); no code path ever
  * resubmits the creation.
+ *
+ * The chain - not the wallet's callback - is the source of truth for
+ * whether the event exists. A mobile wallet can approve, broadcast and
+ * then never report back (the owner-reported Mises freeze: the event WAS
+ * on-chain while the app sat on "Creating on-chain…" forever). Two
+ * read-only recoveries close that hole (see useCreateEvent): a parallel
+ * chain watchdog that starts polling the realm after RECOVERY_GRACE_MS of
+ * wallet silence, and a post-error recovery pass for UNKNOWN-outcome
+ * wallet failures. Both only ever accept an event that positively
+ * matches the submitted parameters AND is new relative to the
+ * pre-submit snapshot, and neither ever signs anything.
  */
 
 export interface TxOutcomeToast {
@@ -109,6 +125,32 @@ const DISCOVERY_BUDGET_MS = 15_000;
 const DISCOVERY_RETRY_BUDGET_MS = 8_000;
 const DISCOVERY_INTERVAL_MS = 2_000;
 
+/** Silence before the parallel chain watchdog starts asking the realm
+ * (read-only) whether the creation already landed while the wallet
+ * still has not reported back. A healthy wallet answers within a few
+ * seconds; silence beyond this usually means the wallet approved and
+ * broadcast but will never call back (the owner-reported mobile-wallet
+ * freeze) - so the realm itself is asked instead. */
+export const RECOVERY_GRACE_MS = 25_000;
+/** Pause between chain-watchdog passes. */
+const RECOVERY_PASS_PAUSE_MS = 2_000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * True when a wallet/transaction error means the outcome is UNKNOWN -
+ * the transaction may have been signed, broadcast or even committed
+ * despite the error (a silent wallet, a submitted-but-unobserved tx, or
+ * the wallet's generic "unexpected error"). Such errors earn a read-only
+ * recovery pass; definite outcomes (a user rejection, an on-chain
+ * execution failure - nothing was created) do not and surface as-is.
+ */
+function isUnknownTxOutcome(err: unknown): boolean {
+  if (err instanceof AdenaSilentError) return true;
+  if (err instanceof TxPendingError) return true;
+  return err instanceof AdenaError && err.code >= 9000;
+}
+
 /**
  * After a committed CreateEvent transaction, find the new event's ID.
  * The wallet flow does not return CreateEvent's return value, so the
@@ -184,6 +226,13 @@ async function discoverCreatedEventId(
 export type CreateEventResult =
   | { kind: "ready"; eventId: number; txHash: string }
   | { kind: "created-unlisted"; txHash: string };
+
+/**
+ * txHash "" marks a recovery: the event was proven to exist by reading
+ * the realm (the chain watchdog or a post-error pass), but the wallet
+ * never reported a hash to display. The success screen shows the QR and
+ * simply omits the transaction line in that case.
+ */
 
 /** Submit + strict confirmation gate (see submitRealmTx). */
 async function liveTx(
@@ -329,27 +378,123 @@ export function useCreateEvent() {
     mutationFn: async (input: CreateEventInput): Promise<CreateEventResult> => {
       const { txCreateEvent, generateCheckInSecret } = await import("@/lib/gno/tx");
       const { fetchOrganizerEventIdsLive } = await import("@/lib/gno/views");
+      if (!wallet.address) {
+        throw new Error("No connected wallet to sign the creation.");
+      }
+      const organizer = wallet.address;
       /* Snapshot this organizer's event IDs before the transaction so
          the new event can be identified afterwards. A failed snapshot
          read is null (UNKNOWN), never an empty list: "empty" would make
          every older event look fresh. */
-      const before = wallet.address
-        ? await fetchOrganizerEventIdsLive(wallet.address).catch(() => null)
-        : null;
-      const sent = await liveTx(() =>
+      const before = await fetchOrganizerEventIdsLive(organizer).catch(() => null);
+      const beforeSet = before === null ? null : new Set(before);
+
+      const txPromise = liveTx(() =>
         txCreateEvent({ ...input, checkInSecret: generateCheckInSecret() }),
       );
-      /* The transaction is COMMITTED from here on - the reads below only
-         smooth the transition to the QR screen and can no longer turn a
-         created event into a reported failure. */
-      const eventId = await discoverCreatedEventId(
-        wallet.address!,
-        before === null ? null : new Set(before),
-        input,
-      );
-      return eventId !== undefined
-        ? { kind: "ready", eventId, txHash: sent.hash }
-        : { kind: "created-unlisted", txHash: sent.hash };
+
+      /* The transaction evidence decides the outcome; the reads below
+         only smooth the transition to the QR screen and can never turn a
+         *proven* creation into a reported failure. Because a mobile
+         wallet can approve, broadcast and then never call back (the
+         owner-reported freeze: the event existed on-chain while the UI
+         sat on "Creating on-chain…" forever), the realm itself is also
+         asked - first evidence wins:
+
+           wallet path    commit evidence / RPC confirmation -> discovery
+           watchdog       after RECOVERY_GRACE_MS of wallet silence,
+                          read-only passes for an event that is NEW
+                          relative to the snapshot and positively matches
+
+         Both recoveries (watchdog + post-error pass) REQUIRE the
+         pre-submit snapshot: without it a fresh event cannot be told
+         apart from an older identical one (duplicate events are real on
+         the realm), so the honest UNKNOWN error wins over a potentially
+         wrong QR. Read-only by construction - nothing is ever signed,
+         resubmitted or double-created here. */
+      return await new Promise<CreateEventResult>((resolve, reject) => {
+        let done = false;
+        const finish = (settle: () => void) => {
+          if (done) return;
+          done = true;
+          settle();
+        };
+
+        /* Wallet path: the transaction committed - find the new event
+           (or preserve the confirmed hash as created-unlisted). */
+        txPromise.then(
+          (sent) =>
+            finish(async () => {
+              try {
+                const eventId = await discoverCreatedEventId(
+                  organizer,
+                  beforeSet,
+                  input,
+                );
+                resolve(
+                  eventId !== undefined
+                    ? { kind: "ready", eventId, txHash: sent.hash }
+                    : { kind: "created-unlisted", txHash: sent.hash },
+                );
+              } catch (e) {
+                reject(e);
+              }
+            }),
+          (err) =>
+            finish(async () => {
+              if (!isUnknownTxOutcome(err) || beforeSet === null) {
+                reject(err);
+                return;
+              }
+              /* UNKNOWN outcome: the wallet may still have broadcast.
+                 One read-only recovery pass before surfacing the error. */
+              try {
+                const eventId = await discoverCreatedEventId(
+                  organizer,
+                  beforeSet,
+                  input,
+                  DISCOVERY_RETRY_BUDGET_MS,
+                );
+                if (eventId !== undefined) {
+                  resolve({ kind: "ready", eventId, txHash: "" });
+                } else {
+                  reject(err);
+                }
+              } catch {
+                reject(err);
+              }
+            }),
+        );
+
+        /* Chain watchdog: read-only, parallel to the wallet call. */
+        if (beforeSet !== null) {
+          (async () => {
+            await sleep(RECOVERY_GRACE_MS);
+            while (!done) {
+              let found: number | undefined;
+              try {
+                found = await discoverCreatedEventId(
+                  organizer,
+                  beforeSet,
+                  input,
+                  DISCOVERY_RETRY_BUDGET_MS,
+                );
+              } catch {
+                found = undefined; /* transient read error - retry */
+              }
+              if (done) return;
+              if (found !== undefined) {
+                const eventId = found;
+                finish(() => resolve({ kind: "ready", eventId, txHash: "" }));
+                return;
+              }
+              await sleep(RECOVERY_PASS_PAUSE_MS);
+            }
+          })().catch(() => {
+            /* background read-only passes must never break the flow */
+          });
+        }
+      });
     },
     onSuccess: invalidate,
   });

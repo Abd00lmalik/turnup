@@ -18,8 +18,13 @@ const appState = { refresh: vi.fn(),
   wallet: { status: "connected" as const, address: ORG } };
 vi.mock("@/lib/wallet/WalletProvider", () => ({ useApp: () => appState }));
 
-const adenaCallRealm = vi.fn();
-const confirmTransaction = vi.fn();
+/* Adena: submission surface mocked, error classes real. Hoisted because
+   useMutations imports the wallet module statically, so the mock
+   factory runs before the test body - the fns must exist by then. */
+const { adenaCallRealm, confirmTransaction } = vi.hoisted(() => ({
+  adenaCallRealm: vi.fn(),
+  confirmTransaction: vi.fn(),
+}));
 vi.mock("@/lib/wallet/adena", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wallet/adena")>();
   return { ...actual, adenaCallRealm, confirmTransaction };

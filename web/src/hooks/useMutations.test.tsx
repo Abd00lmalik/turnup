@@ -7,6 +7,7 @@ import {
   useReserve,
   useCheckIn,
   describeTxError,
+  RECOVERY_GRACE_MS,
 } from "@/hooks/useMutations";
 import { Policy } from "@/lib/gno/constants";
 import type { EventInfo } from "@/lib/types";
@@ -301,16 +302,106 @@ describe("useCreateEvent (live)", () => {
 
   it("ends in an honest UNKNOWN outcome when the wallet never reports back", async () => {
     /* The 90s wallet bound lives inside adenaCallRealm (raced there and
-       tested in adena.test.ts); here it surfaces as AdenaSilentError. */
+       tested in adena.test.ts); here it surfaces as AdenaSilentError.
+       The UNKNOWN outcome earns one read-only recovery pass (nothing
+       was ever created) before the honest error surfaces. */
     const { AdenaSilentError } = await import("@/lib/wallet/adena");
-    mockCallRealm.mockRejectedValue(new AdenaSilentError());
+    mockCallRealm.mockReset().mockRejectedValue(new AdenaSilentError());
+    fetchOrganizerEventIdsLive.mockReset().mockResolvedValue([1, 2]);
+
+    const promise = hooks.create.mutateAsync(createInput);
+    const expectation = expect(promise).rejects.toThrow(/did not report back/i);
+    /* the recovery pass exhausts its 8s budget without a match */
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expectation;
+    /* Nothing was resubmitted and no success was claimed. */
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+    expect(fetchEventLive).not.toHaveBeenCalled();
+  });
+
+  it("rescues the created event from the chain while the wallet never reports back (owner-reported freeze)", async () => {
+    /* The exact production failure: the wallet approved, broadcast and
+       then never called back - event #45 IS on-chain - while the app sat
+       on "Creating on-chain…". The parallel chain watchdog must resolve
+       "ready" from the realm's own evidence, without ever waiting for
+       (or resubmitting through) the wallet. */
+    mockCallRealm.mockReset().mockReturnValue(new Promise(() => {})); /* never settles */
+    fetchOrganizerEventIdsLive.mockReset()
+      .mockResolvedValueOnce([1, 2]) /* pre-submit snapshot */
+      .mockResolvedValue([1, 2, 45]); /* the creation landed on-chain */
+    fetchEventLive.mockReset().mockResolvedValue(eventView(45));
+
+    const promise = hooks.create.mutateAsync(createInput);
+    /* the watchdog starts after its grace period and finds the event */
+    await vi.advanceTimersByTimeAsync(RECOVERY_GRACE_MS + 5_000);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 45,
+      txHash: "", /* the wallet never reported a hash */
+    });
+    /* exactly one CreateEvent transaction was ever signed */
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+    expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
+  it("recovers the event with a read-only pass right after the wallet reports silence", async () => {
+    /* Same freeze, but the wallet DOES answer - with silence
+       (AdenaSilentError after its 90s bound). The post-error recovery
+       pass finds the just-created event and still shows the QR flow. */
+    const { AdenaSilentError } = await import("@/lib/wallet/adena");
+    mockCallRealm.mockReset().mockRejectedValue(new AdenaSilentError());
+    fetchOrganizerEventIdsLive.mockReset()
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValue([1, 2, 45]);
+    fetchEventLive.mockReset().mockResolvedValue(eventView(45));
+
+    const promise = hooks.create.mutateAsync(createInput);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 45,
+      txHash: "",
+    });
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers the event when the wallet returned a hash but the tx was never observed in time", async () => {
+    /* Hash-only (sync) broadcast + confirmation timeout: the tx may
+       still have landed. The recovery pass checks the realm, which
+       already lists the event - the QR flow proceeds. */
+    mockCallRealm.mockReset().mockResolvedValue(SYNC_BROADCAST);
+    mockConfirm.mockReset().mockResolvedValue({ status: "pending" });
+    fetchOrganizerEventIdsLive.mockReset()
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValue([1, 2, 45]);
+    fetchEventLive.mockReset().mockResolvedValue(eventView(45));
+
+    const promise = hooks.create.mutateAsync(createInput);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(promise).resolves.toEqual({
+      kind: "ready",
+      eventId: 45,
+      txHash: "",
+    });
+  });
+
+  it("never recovers into an older identical event when the pre-submit snapshot failed", async () => {
+    /* Without a snapshot a fresh event cannot be told apart from an
+       older identical one (duplicate events are real on the realm),
+       so BOTH recoveries stay disabled: the honest UNKNOWN error wins
+       over a potentially wrong QR. */
+    const { AdenaSilentError } = await import("@/lib/wallet/adena");
+    mockCallRealm.mockReset().mockRejectedValue(new AdenaSilentError());
+    fetchOrganizerEventIdsLive.mockReset()
+      .mockRejectedValueOnce(new Error("timeout")) /* snapshot failed */
+      .mockResolvedValue([1, 2, 45]); /* would match - must be ignored */
+    fetchEventLive.mockReset().mockResolvedValue(eventView(45));
 
     const promise = hooks.create.mutateAsync(createInput);
     const expectation = expect(promise).rejects.toThrow(/did not report back/i);
     await vi.advanceTimersByTimeAsync(0);
     await expectation;
-    /* Nothing was resubmitted and no success was claimed. */
-    expect(mockCallRealm).toHaveBeenCalledTimes(1);
+    /* the older-looking event was never even read */
     expect(fetchEventLive).not.toHaveBeenCalled();
   });
 
