@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -53,13 +54,13 @@ const AppContext = createContext<AppContextApi | null>(null);
 export const ACCOUNT_POLL_MS = 8_000;
 
 /**
- * Hard ceiling for the whole connect flow. Adena prompts live in the
- * extension and can hang (locked wallet behind a modal, extension
- * restart); without a bound the button stays "Connecting" forever and
- * the app looks frozen (reported after event creation). On timeout the
- * state returns to "disconnected" with an actionable message.
+ * Hard zombie ceiling for the whole connect flow. Adena's establish
+ * prompt waits for the HUMAN, so 45s was too short for a slow user; the
+ * adapter now bounds and retries every machine step itself
+ * (readAccountWithRetry), and this race only exists to end true zombie
+ * states (extension killed mid-prompt) instead of spinning forever.
  */
-export const CONNECT_TIMEOUT_MS = 45_000;
+export const CONNECT_TIMEOUT_MS = 150_000;
 
 /** Reject with a TimeoutError after ms. */
 function timeout(ms: number, label: string): Promise<never> {
@@ -70,19 +71,30 @@ function timeout(ms: number, label: string): Promise<never> {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
+  const qc = useQueryClient();
+
+  /* One connect at a time: repeated clicks while a prompt is open must
+     never fire a second AddEstablish (Adena would answer 1001 busy - or
+     worse, queue a second popup after the first was approved). */
+  const connectingRef = useRef(false);
 
   /**
    * Connect the real Adena wallet: extension check -> explicit approval
-   * (AddEstablish) -> actual account (GetAccount) -> chain check. Every
-   * failure mode (not installed, rejected prompt, locked wallet, missing
-   * account, wrong network, extension/network error) leaves the app
-   * disconnected with a user-facing message. Nothing is ever simulated.
+   * (AddEstablish, bounded by the human's own pace) -> actual account
+   * (GetAccount, per-attempt bounded and retried across Adena's
+   * post-approval propagation window) -> chain check. Every failure mode
+   * (not installed, rejected prompt, locked wallet, missing account,
+   * wrong network, extension/network error) leaves the app disconnected
+   * with a user-facing message. Nothing is ever simulated.
    */
   const connect = useCallback(async () => {
+    if (connectingRef.current) return;
+    connectingRef.current = true;
     setWallet((w) => ({ ...w, status: "connecting", error: undefined }));
 
     const { adenaInstalled } = await import("@/lib/wallet/adena");
     if (!adenaInstalled()) {
+      connectingRef.current = false;
       setWallet({
         status: "disconnected",
         error:
@@ -93,8 +105,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     try {
       const { adenaConnect } = await import("@/lib/wallet/adena");
+      /* The loser of this race can settle late (a stalled relay answering
+         after the zombie bound already failed the flow); the sink keeps
+         that from surfacing as an unhandled rejection. */
+      const connectP = adenaConnect();
+      connectP.catch(() => {});
       const account = await Promise.race([
-        adenaConnect(),
+        connectP,
         timeout(
           CONNECT_TIMEOUT_MS,
           "The wallet did not answer in time. Unlock Adena, then try connecting again.",
@@ -111,6 +128,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         status: "disconnected",
         error: err instanceof Error ? err.message : "Connection failed.",
       });
+    } finally {
+      connectingRef.current = false;
     }
   }, []);
 
@@ -170,6 +189,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.mode = "live";
   }, []);
+
+  /**
+   * Instant account + network reflection while connected. Adena fires
+   * "changedAccount" the moment the user switches accounts and
+   * "changedNetwork" on a network switch (docs: Detect Events); the poll
+   * body re-reads the real account (asserting the chain) so the state
+   * follows immediately. A wallet build without events silently falls
+   * back to the 8s poll below - no behavior change.
+   */
+  useEffect(() => {
+    if (wallet.status !== "connected") return;
+
+    /* Immediate account re-read used by both events (see pollRef body:
+       it follows the real account and enforces the Onyx chain). */
+    const triggerAccountRead = () => {
+      void pollRef.current?.();
+    };
+
+    let off: (() => void) | null = null;
+    let offNet: (() => void) | null = null;
+    let cancelled = false;
+    void (async () => {
+      const { adenaOnAccountChanged, adenaOnNetworkChanged } =
+        await import("@/lib/wallet/adena");
+      if (cancelled) return;
+      off = adenaOnAccountChanged(() => {
+        /* An account switch changes whose reservations the app may display;
+           drop the wallet-scoped caches right away and re-read the account
+           so the new address and balance appear immediately (no refresh,
+           no second Connect click). */
+        void qc.invalidateQueries({ queryKey: ["my-reservations"] });
+        void qc.invalidateQueries({ queryKey: ["incoming-offer"] });
+        triggerAccountRead();
+      });
+      offNet = adenaOnNetworkChanged(() => {
+        /* The poll body asserts the chain and disconnects with the
+           mismatch message when the new network is not Onyx. */
+        triggerAccountRead();
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      off?.();
+      offNet?.();
+    };
+    /* qc and pollRef are stable; the effect only runs on status changes. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallet.status]);
 
   /**
    * Account changes in Adena (switched account, locked wallet, removed

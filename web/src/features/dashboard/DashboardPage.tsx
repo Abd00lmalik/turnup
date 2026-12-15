@@ -11,6 +11,7 @@ import { StaleDataNotice } from "@/components/app/QueryStates";
 import { Badge } from "@/components/ui/Badge";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useEvents, useMySpots } from "@/hooks/useEvents";
+import { byStatusPriority } from "@/lib/events/prioritize";
 import { useNow } from "@/hooks/useNow";
 import {
   EventStatus,
@@ -62,9 +63,16 @@ export function DashboardPage() {
   }, [pairs, nowSec]);
 
   /* ---- organizer events ---- */
+  /* Same priority rule as discovery (see lib/events/prioritize): open
+     events first, then check-in-live, then ended - most recent first
+     within each status. */
   const myEvents = useMemo(
-    () => (events ?? []).filter((e) => e.organizer === wallet.address),
-    [events, wallet.address],
+    () =>
+      byStatusPriority(
+        (events ?? []).filter((e) => e.organizer === wallet.address),
+        nowSec,
+      ),
+    [events, wallet.address, nowSec],
   );
   const organizerStats = useMemo(() => {
     const outstanding = myEvents.reduce(
@@ -118,8 +126,11 @@ export function DashboardPage() {
           {spotsLoading ? (
             <SkeletonCard />
           ) : pairs && pairs.length > 0 ? (
-            [...pairs]
-              .sort((a, b) => b.event.eventTime - a.event.eventTime)
+            byStatusPriority(
+              pairs.map((p) => p.event),
+              nowSec,
+            )
+              .map((event) => pairs.find((p) => p.event.id === event.id)!)
               .slice(0, 4)
               .map((p) => (
                 <ReservationCard

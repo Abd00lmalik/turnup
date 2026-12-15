@@ -30,9 +30,14 @@ interface AdenaResponseBase {
   data?: unknown;
 }
 
-export type AdenaResponse = AdenaResponseBase & {
-  data?: AdenaAccount & { hash?: string; txHash?: string };
-};
+/**
+ * The wallet relays different data shapes per call: account reads carry
+ * the account, DoContract success carries the broadcast result, and
+ * failures may carry the chain's own `error`/`log` (docs.adena.app /
+ * integrations/errors). `data` is therefore `unknown` here and each
+ * consumer narrows it for its own call.
+ */
+export type AdenaResponse = AdenaResponseBase;
 
 export interface AdenaApi {
   AddEstablish(siteName: string): Promise<AdenaResponse>;
@@ -53,11 +58,18 @@ declare global {
   }
 }
 
-/** User-facing messages for every documented Adena response code. */
+/**
+ * User-facing messages keyed by the documented `code` alone (docs.adena.app/
+ * integrations/errors). Overloaded codes (4001 covers ALREADY_CONNECTED,
+ * TRANSACTION_FAILED, NETWORK_TIMEOUT and more) get their per-type text in
+ * TYPE_MESSAGES instead.
+ */
 const CODE_MESSAGES: Record<string, string> = {
   "1000": "Adena is not connected to this site yet. Connect first.",
   "1001": "Another Adena request is still open. Answer it first.",
   "1002": "The request format was rejected by Adena.",
+  "1003": "The multisig request is invalid (signers).",
+  "1005": "The multisig threshold is invalid.",
   "2000": "Your Adena wallet is locked. Unlock it and try again.",
   "3001": "The connected account does not match the caller.",
   "3002": "No account found in Adena. Create or restore one.",
@@ -66,6 +78,43 @@ const CODE_MESSAGES: Record<string, string> = {
   "4005": "This request type is not supported by Adena.",
   "9000": "Adena reported an unexpected error.",
 };
+
+/** Type-aware texts for the overloaded codes (code:type -> message). */
+const TYPE_MESSAGES: Record<string, string> = {
+  "4001:ALREADY_CONNECTED": "The wallet is already connected to TurnUp.",
+  "4001:TRANSACTION_FAILED": "The wallet could not execute the transaction.",
+  "4001:SIGN_FAILED": "The wallet could not sign the transaction.",
+  "4001:NETWORK_TIMEOUT": "The wallet's network connection timed out.",
+  "4001:UNADDED_NETWORK": "The network has not been added in Adena.",
+  "4001:NOT_INITIALIZED_NETWORK": "The network is not initialized in the wallet.",
+  "4000:TRANSACTION_REJECTED": "The transaction was rejected in your wallet.",
+  "4000:SIGN_REJECTED": "The signing request was rejected in your wallet.",
+  "4000:CONNECTION_REJECTED": "The connection request was rejected.",
+  "4000:SWITCH_NETWORK_REJECTED": "The network switch was rejected.",
+};
+
+/**
+ * Best-effort extraction of the chain-level failure the wallet relayed in
+ * `data` (docs: on chain rejection, data carries the chain's `error` and
+ * `log`), so a wallet-reported transaction failure shows the real reason
+ * instead of a generic "could not execute". Pure; "" when absent.
+ */
+function errorDetail(res: AdenaResponse): string {
+  const data = res.data as Record<string, unknown> | undefined;
+  if (!data || typeof data !== "object") return "";
+  const err = data.error ?? data.Error;
+  if (typeof err === "string" && err.trim()) return err.trim().slice(0, 160);
+  if (err && typeof err === "object") {
+    const obj = err as Record<string, unknown>;
+    const msg = obj.message ?? obj.value ?? obj.Message;
+    if (typeof msg === "string" && msg.trim()) return msg.trim().slice(0, 160);
+  }
+  const log = data.log ?? data.Log;
+  if (typeof log === "string" && /success:false/i.test(log)) {
+    return parseRealmFailureLog(log);
+  }
+  return "";
+}
 
 export function adenaInstalled(): boolean {
   return typeof window !== "undefined" && typeof window.adena !== "undefined";
@@ -90,8 +139,15 @@ export class AdenaError extends Error {
   readonly code: number;
   readonly type: string;
   constructor(res: AdenaResponse) {
-    const friendly = CODE_MESSAGES[String(res.code)] ?? res.message;
-    super(friendly);
+    /* Type-aware: 4001 alone is ambiguous (ALREADY_CONNECTED vs
+       TRANSACTION_FAILED vs NETWORK_TIMEOUT ...), so the documented
+       `type` is matched first, the code as fallback. */
+    const friendly =
+      TYPE_MESSAGES[`${res.code}:${res.type ?? ""}`] ??
+      CODE_MESSAGES[String(res.code)] ??
+      res.message;
+    const chainReason = errorDetail(res);
+    super(chainReason ? `${friendly} (${chainReason})` : friendly);
     this.name = "AdenaError";
     this.code = res.code;
     this.type = res.type;
@@ -167,7 +223,7 @@ async function currentAccountSummary(): Promise<AdenaAccountSummary | null> {
   const adena = requireAdena();
   const res = await adena.GetAccount();
   if (res.code !== 0) throw new AdenaError(res);
-  const data = res.data;
+  const data = res.data as AdenaAccount | undefined;
   if (!data?.address) return null;
   assertChain(data.chainId);
   return {
@@ -178,24 +234,121 @@ async function currentAccountSummary(): Promise<AdenaAccountSummary | null> {
 }
 
 /**
+ * Codes that can resolve by simply asking again a moment later: right
+ * after the user approves a fresh connection, Adena's content script can
+ * still answer NOT_CONNECTED (1000), busy (1001) or an unexpected internal
+ * state (9000) until the new authorization has fully propagated - the
+ * exact window where the old flow left the button spinning forever.
+ * Definite answers (locked wallet, no account, wrong chain, user
+ * rejection) are never retried - they will not change.
+ */
+const TRANSIENT_ACCOUNT_CODES = new Set([1000, 1001, 9000]);
+
+/** Bound for ONE account read attempt. */
+export const ACCOUNT_READ_TIMEOUT_MS = 12_000;
+const ACCOUNT_READ_ATTEMPTS = 6;
+const ACCOUNT_READ_PAUSE_MS = 800;
+
+/**
+ * Read the account with per-call bounds and short retries across the
+ * post-approval propagation window. Every attempt is individually bounded
+ * so a stalled extension relay can never hang the connect flow; transient
+ * failures retry a handful of times before the last error surfaces.
+ */
+async function readAccountWithRetry(): Promise<AdenaAccountSummary | null> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < ACCOUNT_READ_ATTEMPTS; attempt++) {
+    try {
+      return await Promise.race([
+        currentAccountSummary(),
+        rejectAfter(ACCOUNT_READ_TIMEOUT_MS, () => new Error(
+          "Adena did not return the account in time. Unlock the wallet, then try connecting again.",
+        )),
+      ]);
+    } catch (err) {
+      if (err instanceof AdenaChainMismatchError) throw err;
+      if (err instanceof AdenaError && !TRANSIENT_ACCOUNT_CODES.has(err.code)) throw err;
+      lastErr = err;
+    }
+    if (attempt + 1 < ACCOUNT_READ_ATTEMPTS) {
+      await new Promise((r) => setTimeout(r, ACCOUNT_READ_PAUSE_MS));
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Adena did not return the account in time.");
+}
+
+/**
  * Establish the site connection (the explicit approval prompt in the
  * wallet) and load the actual account. Verifies the wallet is on the
  * expected chain.
+ *
+ * The establish step waits for the HUMAN to approve; the machine steps
+ * after it are individually bounded and retried (readAccountWithRetry)
+ * so a stalled relay or Adena's post-authorization propagation window can
+ * no longer leave the app spinning after the user already approved.
  */
 export async function adenaConnect(): Promise<AdenaAccountSummary> {
   const adena = requireAdena();
 
   const establish = await adena.AddEstablish("TurnUp");
   if (establish.code !== 0) {
-    /* 4001 ALREADY_CONNECTED is effectively a success state. */
+    /* 4001 ALREADY_CONNECTED is effectively a success state (the wallet
+       answers it instantly when the site is already authorized). */
     if (!(establish.code === 4001 && /ALREADY_CONNECTED/i.test(establish.type))) {
       throw new AdenaError(establish);
     }
   }
 
-  const summary = await currentAccountSummary();
+  const summary = await readAccountWithRetry();
   if (!summary) throw new Error("Adena returned no account.");
   return summary;
+}
+
+/**
+ * Subscribe to Adena's account-change event (docs: Detect an Account
+ * Change). The wallet fires it the moment the user switches accounts, so
+ * the app reflects the new address immediately instead of waiting for the
+ * poll interval. Returns a no-op unsubscribe when the wallet build does
+ * not expose events; the poll interval remains the backstop either way.
+ */
+export function adenaOnAccountChanged(cb: (address: string) => void): () => void {
+  const adena = typeof window !== "undefined" ? window.adena : undefined;
+  const on = (
+    adena as unknown as
+      | { On?: (key: string, fn: (a: string) => void) => unknown }
+      | undefined
+  )?.On;
+  if (typeof on !== "function") return () => {};
+  try {
+    on("changedAccount", cb);
+  } catch {
+    /* an unsupported key must never break the app */
+  }
+  return () => {};
+}
+
+/**
+ * Subscribe to Adena's network-change event (docs: Detect a Network
+ * Change). Fires with the new chainId when the user switches networks,
+ * so a now-unsupported network can be flagged instantly. Same contract as
+ * adenaOnAccountChanged.
+ */
+export function adenaOnNetworkChanged(cb: (network: string) => void): () => void {
+  const adena = typeof window !== "undefined" ? window.adena : undefined;
+  const on = (
+    adena as unknown as
+      | { On?: (key: string, fn: (n: string) => void) => unknown }
+      | undefined
+  )?.On;
+  if (typeof on !== "function") return () => {};
+  try {
+    on("changedNetwork", cb);
+  } catch {
+    /* an unsupported key must never break the app */
+  }
+  return () => {};
 }
 
 /**
@@ -397,8 +550,15 @@ export async function adenaCallRealm(
     });
   };
 
+  /* The loser of this race can settle after the winner (a stalled wallet
+     answering after the silent bound, or the timer firing after a late
+     wallet response); a no-op catch on the runner keeps that late
+     settlement from surfacing as an unhandled promise rejection. */
+  const runP = run();
+  runP.catch(() => {});
+
   const res = await Promise.race([
-    run(),
+    runP,
     rejectAfter(WALLET_TX_TIMEOUT_MS, () => new AdenaSilentError()),
   ]);
 

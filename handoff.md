@@ -24,6 +24,119 @@ tests under `r/turnup/`, and inspect `git status` before changing anything.
 
 **Completed and verified (gno v1.8.1, all tests green):**
 
+**Phase 4.17 (2026-12-15) — the four-phase production fix batch (owner
+instruction: "Critical Transaction UX, Wallet Connection, Event Discovery
+and QR Code Improvements").** Root causes found by a full audit of the
+transaction lifecycle, the Adena docs (docs.adena.app) and the deployed
+realm; no smart-contract logic changed (contract test-only additions), no
+branding/layout changes beyond the specified listing behavior.
+
+- **P1 ROOT CAUSE (transaction freezes):** every wallet-authorized
+  action except CreateEvent resolved ONLY from wallet evidence
+  (commit evidence or the bounded RPC hash confirmation). When the user
+  approves in Adena but the wallet never calls back (the owner-reported
+  pattern: tx committed on-chain, app spinning), the action sat on its
+  90s bound and then showed a warning - no path looked at the chain
+  itself, even though the chain HAD the answer. FIX: the proven
+  CreateEvent watchdog was generalized into `withChainRescue`
+  (`web/src/hooks/useMutations.ts`) and wired into EVERY action
+  (Reserve, OfferTransfer, RevokeTransferOffer, AcceptTransfer, CheckIn,
+  ActivateCheckIn, RotateCheckInSecret, CancelEvent, Settle): after
+  RECOVERY_GRACE_MS (25s) of wallet silence, read-only probes poll the
+  realm for the action's expected effect (reservation appears, offeredTo
+  set/cleared, state CheckedIn, status flips, QR payload changes); a
+  false→true transition resolves success with the loading state stopped.
+  Guards: the rescue REQUIRES a pre-submit snapshot proving the effect
+  did not already exist (failed snapshot disarms - honest UNKNOWN wins
+  over possibly-wrong success), never signs or resubmits anything
+  (exactly one wallet submission, regression-tested), and definite
+  failures surface immediately. Additional hardening: wallet-reported
+  failures now show the CHAIN's own reason - Adena code 4001 is
+  overloaded (ALREADY_CONNECTED vs TRANSACTION_FAILED vs
+  NETWORK_TIMEOUT…), so `AdenaError` matches the documented `type` first
+  and extracts `data.error`/`data.log` (realm panic) from the response;
+  both Promise-race losers (wallet call in adenaCallRealm, connect flow
+  in WalletProvider) got rejection sinks so a late settlement can never
+  surface as an unhandled rejection.
+- **P2 ROOT CAUSE (connect-wallet spin):** after the user approves
+  AddEstablish, Adena's content script can briefly still answer `1000
+  NOT_CONNECTED` (authorization propagation) or stall; the old flow made
+  ONE unbounded GetAccount call inside a single 45s race, so the
+  approved connection looked like an infinite spinner (the second click
+  after refresh worked because the site was then already authorized).
+  FIX (`web/src/lib/wallet/adena.ts` + `WalletProvider.tsx`): the
+  establish step waits for the human (the zombie ceiling moved to 150s
+  and only ends true zombie states), and the account read retries
+  transient codes (1000/1001/9000) up to 6× with 12s per-attempt bounds;
+  definite answers (locked, no account, wrong chain, rejection) still
+  surface immediately. Repeated Connect clicks while a prompt is open
+  are now no-ops (one AddEstablish at a time). While connected, the
+  documented `adena.On("changedAccount")` / `On("changedNetwork")`
+  events are subscribed (wallet builds without them silently fall back
+  to the 8s poll): an account switch now reflects the new address and
+  balance immediately AND drops the previous wallet's reservation/
+  offer caches; a network switch to a non-Onyx chain disconnects with
+  the switch-network message. No demo wallet, no fallbacks - Adena or
+  nothing, unchanged.
+- **P3 (event discovery):** one priority rule everywhere
+  (`web/src/lib/events/prioritize.ts`): open → check-in-live → ended,
+  most recent (highest ID = creation order) first within each status -
+  old ended events can never sit ahead of available open events. Home
+  "What's on" shows the winning category's five newest events; Show
+  More reveals +5 without repeats and hides when exhausted; Explore
+  keeps its filters + search and composes them with the same five-at-a-
+  time pagination (position resets only on a deliberate filter/search
+  change). EFFICIENCY: Home/Explore no longer read the entire history -
+  `fetchRecentEventsLive(count)` (`web/src/lib/gno/views.ts`) reads only
+  the newest slice (window 24, growth +24 on demand, exact because IDs
+  are creation-ordered); `useDiscoveryWindow` + `useShowMoreEvents`
+  (`web/src/hooks/useEvents.ts`) implement the shared window + pager.
+  Dashboard organizer list and My Spots order by the same priority rule
+  (personal lists keep their sections; they still use the full scan
+  because reservations can exist on any historical event). Sample
+  events now appear ONLY when the realm has no real events at all or is
+  unreachable - real content in any category replaces them.
+- **P4 (QR isolation) - AUDIT RESULT: enforced by design, no contract
+  change needed.** `CheckIn(eventID, secret)` compares against THAT
+  event's stored secret and `GetEventQR` embeds the event ID, so Event
+  A's QR can never check a guest into Event B even with a reused secret
+  string; rotation swaps the secret in place (old QR dies immediately);
+  CancelEvent wipes the secret AND flips the status (double-dead QR);
+  discovery views never expose the secret (EventView carries none;
+  GetEventQR is the documented shared gate - see docs/security.md).
+  Added proof: `r/turnup/qr_isolation_test.gno` (3 gno tests: payloads
+  are event-specific even with identical secrets; a wallet holding
+  reservations on BOTH events cannot cross-use secrets; a cancelled
+  event's QR is dead immediately) + frontend qr.test.ts regressions
+  (payload event-binding, strict malformed rejection, 200-draw
+  collision-free 128-bit secret generation, no timestamp/counter
+  prefixes). NOTE: the sandbox has no gno toolchain this session - the
+  owner/CI should run `scripts/gno.sh test ./r/...` (file follows the
+  LOCKED TEST PATTERN exactly).
+- **Verification (no mocks):** vitest 233 passed / 2 live-smoke skipped
+  (+41 new: rescue semantics incl. disarmed-snapshot and no-resubmit,
+  wallet connect propagation-window retry, double-connect guard, instant
+  account switch + cache invalidation, type-aware 4001 messages with
+  chain reasons, priority/pagination incl. window growth + filter/search
+  composition, windowed discovery reads, QR isolation), tsc -b + vite
+  build clean, no leaked secrets (PAT pattern is only in the pre-commit
+  scanner). LIVE ONYX (read-only probe): AllEventIDs = 47 events; the
+  two newest QR payloads are distinct and event-bound; the cancelled
+  event 46's payload has a wiped secret (dead QR, on-chain proof of
+  requirement 7). LIVE SIGNED-TX JOURNEY (`scripts/e2e/onyx-journey.mjs`,
+  owner key via TURNUP_ORG_KEY_FILE, event 47): CreateEvent → discovery
+  → QR payload == turnup://checkin/47/<client-secret> → real Reserve
+  (state Active) → real ActivateCheckIn → real CheckIn with the QR
+  (refund received in the same tx, balance verified) → duplicate
+  check-in rejected on-chain → real RotateCheckInSecret (old secret
+  rejected immediately) → reservationless wallet rejected; real
+  deliver_tx shapes captured match the frontend parsers. BROWSER
+  (local production build, real Onyx data): zero console/page errors,
+  zero horizontal overflow on Home/Explore/event-detail/scan at
+  360/390/430/768/1440px; the windowed discovery + Show More verified
+  live against the real realm (5 shown → click → window grows → button
+  hides when the whole history holds exactly 5 open events).
+
 **Live-network verification of THIS session's fixes (2026-12-11, Onyx, no
 mocks):** (a) the batched discovery reads were verified against the
 deployed realm by opt-in smoke tests (`TURNUP_LIVE_SMOKE=1 npx vitest run
@@ -261,6 +374,8 @@ repository, in terminal logs, or in this document).
 
 | Date (UTC) | File | Change | Why |
 |---|---|---|---|
+| 2026-12-15 | `web/src/hooks/useMutations.ts` + `useMutations.test.tsx` + `web/src/lib/wallet/adena.ts` + `adena.test.ts` + `WalletProvider.tsx` + `WalletProvider.test.tsx` + `WalletConnectTimeout.test.tsx` | PHASE 4.17 P1+P2 (tx confirmation + wallet connection): (P1) `withChainRescue` generalizes the CreateEvent chain watchdog to EVERY wallet action - pre-submit effect snapshot, 25s-silence read-only probe passes, false→true resolves success (hash ""), UNKNOWN-outcome post-error probe pass, disarmed-snapshot honesty, never resubmits (one wallet call per action, pinned); `AdenaError` matches the documented overloaded 4001 by response `type` and extracts the chain's own `data.error`/`data.log` reason; race-loser rejection sinks in `adenaCallRealm` + connect (no unhandled rejections). (P2) `readAccountWithRetry` bounds (12s) and retries (6×) the post-approval GetAccount across Adena's authorization-propagation window (1000/1001/9000 transient, definite answers immediate); establish waits for the human (zombie ceiling 150s); double-connect guard (one AddEstablish at a time); `adena.On("changedAccount"/"changedNetwork")` subscriptions give instant account/network-change reflection (address + balance + wallet-scoped cache invalidation; the 8s poll remains the lock/uninstall backstop); `AdenaResponse.data` widened to `unknown` (the wallet relays different shapes per call - account, broadcast result, failure error/log). Tests: +7 rescue regressions, +4 AdenaError message regressions, +3 wallet-provider regressions (propagation retry, double-click guard, instant switch) | ROOT CAUSES: every non-create action resolved only from wallet evidence - a silently-committed tx left the UI spinning up to its 90s bound because nothing looked at the chain; the connect flow made one unbounded GetAccount inside a 45s race that a fresh approval's propagation window turned into the reported "approve, then spin forever, refresh + second click works" pattern |
+| 2026-12-15 | `r/turnup/qr_isolation_test.gno` (new, TEST-ONLY) + `web/src/lib/gno/qr.test.ts` + `docs/security.md` + `docs/frontend.md` | PHASE 4.17 P4 (QR isolation proof + docs): 3 gno tests (payloads event-specific even with an identical reused secret; a wallet holding valid reservations on BOTH events cannot cross-use secrets; a cancelled event's QR is dead immediately - wiped secret + status), written in the LOCKED TEST PATTERN (not runnable in this sandbox - no gno toolchain; run via `scripts/gno.sh test ./r/...`); frontend qr regressions (event-bound payloads, strict malformed rejection, 200-draw collision-free 128-bit secret generation, no timestamp/counter prefixes); docs updated (security: per-event isolation guarantees + how they are tested; frontend: the new transaction lifecycle evidence ladder, wallet events, windowed discovery). NO contract logic changed | the owner demanded proof that different events can never share a check-in QR and that rotation/cancellation kill old codes - the realm already enforces this by binding the secret to the event; now it is pinned by tests and documented |
 | 2026-12-13 | `web/src/hooks/useMutations.ts` + `useMutations.test.tsx` + `web/src/features/create/CreateEventPage.tsx` + `CreateEventPage.test.tsx` + `CreateEventPage.places.test.tsx` + `ManageEventPage.test.tsx` | CHAIN-AS-SOURCE-OF-TRUTH CREATE RESCUE (owner-reported freeze, third variant): `useCreateEvent` races the wallet call against two read-only recoveries - (a) a parallel CHAIN WATCHDOG (`RECOVERY_GRACE_MS` = 25s silence -> 8s discovery passes, 2s pause) that resolves "ready" from the realm's own listing when the creation already landed, and (b) a POST-ERROR RECOVERY PASS for UNKNOWN-outcome failures only (AdenaSilentError, TxPendingError, AdenaError >= 9000; definite rejections and on-chain execution failures still surface immediately). Recovered events resolve `ready` with `txHash: ""` and the toast "Confirmed on-chain after a slow wallet response". Both recoveries REQUIRE the pre-submit snapshot (null snapshot = disabled: a fresh event could not be told apart from an older identical one) and never sign/broadcast anything - exactly one CreateEvent per submission. CreateEventPage shows a 15s pending hint ("Taking longer than usual… do not create the event again"). The static wallet-module import in useMutations required `vi.hoisted` wallet fns in the three page-test files. Tests: +5 mutation regressions, +1 page-level freeze reproduction (hint -> chain rescue -> QR, ONE transaction); suite 192 passed / 2 live-smoke skipped, tsc + build clean | ROOT CAUSE (verified on the live realm): the owner's Dec-13 tx HAD committed (event 45 "DevFest" exists with the exact submitted parameters) but the Mises wallet's callback never resolved, so the app stayed on "Creating on-chain…" and the QR never appeared; the realm's real duplicate pair (events 41/42) shows users resubmit in this situation and get double events |
 | 2026-12-13 | `web/src/features/landing/sections/EventPreview.tsx` + `showcaseEvents.ts` + `EventPreview.test.tsx` | LANDING CAROUSEL + INTRO LINE (owner instruction): "Hosted by people like you - students, founders, and community builders who would rather their guests actually showed up" now leads the sample grid; a small decorative carousel rotates the showcase in pages of 3 (6s auto-advance, pause on hover/focus, prefers-reduced-motion = no auto-rotation, arrows + dots with aria-current, per-swap fade-up via the existing fade-up keyframe); showcase dataset extended to 6 events (+ Port Harcourt Weekend Photowalk @ Port Harcourt Pleasure Park, Ibadan Afrobeats Dance Class @ Kakanfo Inn Bodija Ibadan, both 900-range ids 915/916); tests: intro line, Next/wrap, dots, fake-timer auto-rotate, no-chain-reads guard | the owner asked for a 'Hosted by people like you' intro line or a small carousel to rotate more showcase events on the landing page |
 | 2026-12-13 | `web/src/features/landing/sections/EventPreview.tsx` + `showcaseEvents.ts` (new) + `EventPreview.test.tsx` (new) | LANDING SHOWCASE GOES STATIC (owner instruction, screenshot in hand): the marketing landing's "What's on TurnUp" section removed its live `useEvents()` chain read entirely - no more skeletons, 'Onyx is unreachable' error line, or 'No events scheduled' state on the marketing page; it now renders curated static sample events with realistic names and venues (Kano Developers Meetup - Building on Gno @ Bayero University Kano; Lagos Founders Breakfast - Fintech Edition @ CcHUB Yaba; Abuja Crypto Payments 101 Workshop @ NAF Conference Centre; Kano Board Game & Chess Night @ Ado Bayero Mall), relative upcoming dates, deposits 1-3 GNOT, one deliberately full event for badge variety, 900-range ids; the badge now reads 'Show what hosting looks like' and the copy says the events are samples while the app is live on-chain; cards are non-navigable (`interactive={false}`); tests render without a QueryClientProvider as the no-chain-reads regression guard | the owner's screenshot showed the landing page looking broken during an Onyx outage; a marketing page must never depend on chain reachability |
@@ -607,7 +722,8 @@ Summarized; the authoritative text with all interpretations is
   agents: sandbox file editing tooling expands tabs to spaces, and
   `gno fmt` preserves the existing indent character - only the Go
   `gofmt` rewrites to tabs).
-- Frontend: 47/47 vitest tests, `tsc -b` + vite production build clean.
+- Frontend: 233/233 vitest tests pass (2 opt-in live-smoke tests skipped),
+  `tsc -b` + vite production build clean.
 - **Onyx live E2E (2026-12-06):** 111/119 script checks passed; corrected
   post-hoc accounting 6/6 wallets; see "Live-network E2E on Onyx" above
   for the full analysis of the 8 script-side failures.

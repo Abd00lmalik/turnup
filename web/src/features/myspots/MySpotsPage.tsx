@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -10,7 +11,9 @@ import {
 } from "@/components/app/QueryStates";
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { useMyReservations, useMySpots } from "@/hooks/useEvents";
+import { byStatusPriority } from "@/lib/events/prioritize";
 import { ReservationState } from "@/lib/gno/constants";
+import { useNow } from "@/hooks/useNow";
 
 /** My Spots - every reservation this wallet holds or held. */
 export function MySpotsPage() {
@@ -18,6 +21,18 @@ export function MySpotsPage() {
   const { wallet } = useApp();
   const reservations = useMyReservations();
   const { pairs, isLoading } = useMySpots();
+  const nowSec = useNow(1_000) / 1000;
+
+  /* Same priority rule as discovery (see lib/events/prioritize): open
+     events first, then check-in-live, then ended - most recent first
+     within each status. */
+  const orderedPairs = useMemo(() => {
+    if (!pairs) return undefined;
+    return byStatusPriority(
+      pairs.map((p) => p.event),
+      nowSec,
+    ).map((event) => pairs.find((p) => p.event.id === event.id)!);
+  }, [pairs, nowSec]);
 
   if (!wallet.address) {
     return (
@@ -35,10 +50,10 @@ export function MySpotsPage() {
     );
   }
 
-  const active = (pairs ?? []).filter(
+  const active = (orderedPairs ?? []).filter(
     (p) => p.reservation.state === ReservationState.Active,
   );
-  const past = (pairs ?? []).filter(
+  const past = (orderedPairs ?? []).filter(
     (p) => p.reservation.state !== ReservationState.Active,
   );
 

@@ -11,7 +11,9 @@ import { EventStatus, EventOutcome } from "@/lib/gno/constants";
  * Discovery on Explore: the three categories are computed from the
  * contract state + schedule; every section has distinct loading /
  * loaded / empty / error+retry states; no sample data ever appears in
- * live mode.
+ * live mode. Phase 3: the list pages FIVE events at a time with Show
+ * More (filters and search always compose with the pagination), and
+ * within a category the most recent events come first.
  */
 
 const ORG = "g1" + "a".repeat(38);
@@ -78,17 +80,36 @@ const settled = base({
   reservationCutoff: NOW - 3 * 86_400,
 });
 
-/* The discovery hook is the page-facing surface; live data only. */
-let discovery: {
-  data: EventInfo[] | undefined;
+/* Eight open events for the pagination behaviors. */
+const manyOpen = Array.from({ length: 8 }, (_, i) =>
+  base({ id: 10 + i, name: `Open #${10 + i}` }),
+);
+
+type WindowState = {
+  events: EventInfo[];
+  totalKnown: number | null;
+  complete: boolean;
   isLoading: boolean;
   isError: boolean;
-  error: Error | null;
+  error: unknown;
   refetch: ReturnType<typeof vi.fn>;
+  loadMore: ReturnType<typeof vi.fn>;
+  loadingMore: boolean;
 };
-vi.mock("@/hooks/useEvents", () => ({
-  useDiscovery: () => discovery,
-}));
+
+let win: WindowState;
+
+vi.mock("@/hooks/useEvents", async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import("@/hooks/useEvents")
+  >();
+  return {
+    ...actual,
+    /* the real useShowMoreEvents hook is kept: the five-at-a-time
+       pagination is under test, not mocked away */
+    useDiscoveryWindow: () => win,
+  };
+});
 
 function ui() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -103,19 +124,29 @@ function ui() {
   );
 }
 
-beforeEach(() => {
-  discovery = {
-    data: undefined,
+function setWindow(events: EventInfo[], extra: Partial<WindowState> = {}) {
+  win = {
+    events,
+    totalKnown: events.length,
+    complete: true,
     isLoading: false,
     isError: false,
     error: null,
     refetch: vi.fn(),
+    loadMore: vi.fn(async () => {}),
+    loadingMore: false,
+    ...extra,
   };
+}
+
+beforeEach(() => {
+  setWindow([]);
+  window.localStorage.removeItem("turnup:preview-mode");
 });
 
 describe("Explore discovery categories (live)", () => {
   it("shows accepting and full events under Open; past-cutoff ones are badged as closed, never presented as accepting", () => {
-    discovery.data = [accepting, full, cutoffClosed, checkinLive, awaitingSettlement, settled];
+    setWindow([accepting, full, cutoffClosed, checkinLive, awaitingSettlement, settled]);
     render(ui());
 
     expect(screen.getByText("Accepting Meetup")).toBeInTheDocument();
@@ -136,7 +167,7 @@ describe("Explore discovery categories (live)", () => {
   });
 
   it("shows check-in-live events under Check-in live", () => {
-    discovery.data = [accepting, checkinLive, settled];
+    setWindow([accepting, checkinLive, settled]);
     render(ui());
 
     fireEvent.click(screen.getByRole("button", { name: "Check-in live" }));
@@ -145,7 +176,7 @@ describe("Explore discovery categories (live)", () => {
   });
 
   it("shows ended events - including awaiting settlement - under Ended, settled ones as settled", () => {
-    discovery.data = [awaitingSettlement, settled, accepting];
+    setWindow([awaitingSettlement, settled, accepting]);
     render(ui());
 
     fireEvent.click(screen.getByRole("button", { name: "Ended" }));
@@ -154,39 +185,113 @@ describe("Explore discovery categories (live)", () => {
   });
 
   it("shows a proper empty state for an empty Open category (no endless skeleton)", () => {
-    discovery.data = [];
+    setWindow([]);
     render(ui());
 
     expect(screen.getByText(/no open events/i)).toBeInTheDocument();
   });
 
   it("shows an error state with Retry when the RPC fails - never sample data", () => {
-    discovery.isError = true;
-    discovery.error = new Error("The request timed out");
+    setWindow([], { isError: true, error: new Error("The request timed out") });
     render(ui());
 
     expect(screen.getByText(/the chain could not be read/i)).toBeInTheDocument();
     const retry = screen.getByRole("button", { name: "Retry" });
     fireEvent.click(retry);
-    expect(discovery.refetch).toHaveBeenCalled();
-    /* sample events never leak into the live error state */
+    expect(win.refetch).toHaveBeenCalled();
     expect(screen.queryByText(/\[Sample\]/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("Explore pagination (five at a time, filters + search compose)", () => {
+  /** Match a <p> whose full textContent matches (spans break the
+   * default direct-text-node matcher). */
+  const countLine = (re: RegExp) =>
+    screen.getByText(
+      (_, el) =>
+        el instanceof HTMLElement &&
+        el.tagName === "P" &&
+        re.test(el.textContent ?? ""),
+    );
+
+  it("shows only the five most recent open events initially, newest first", () => {
+    setWindow(manyOpen);
+    render(ui());
+
+    /* Newest first: Open #17 leads; the three oldest are not shown. */
+    for (const id of [13, 14, 15, 16, 17]) {
+      expect(screen.getByText(`Open #${id}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Open #12")).not.toBeInTheDocument();
+    expect(screen.queryByText("Open #10")).not.toBeInTheDocument();
+
+    expect(countLine(/showing 5 of 8/i)).toBeInTheDocument();
+  });
+
+  it("Show More reveals the next five without repeats, then hides when exhausted", () => {
+    setWindow(manyOpen);
+    render(ui());
+
+    fireEvent.click(screen.getByRole("button", { name: /show more/i }));
+    /* all eight visible now, each exactly once */
+    for (const e of manyOpen) {
+      expect(screen.getAllByText(e.name).length).toBe(1);
+    }
+    /* history fully loaded and everything shown: the button hides */
+    expect(
+      screen.queryByRole("button", { name: /show more/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("grows the discovery window when the filtered list is exhausted but history is deeper", async () => {
+    const deeper = vi.fn(async () => {});
+    setWindow(manyOpen.slice(0, 5), {
+      totalKnown: 8,
+      complete: false,
+      loadMore: deeper,
+    });
+    render(ui());
+
+    /* five matches loaded, more history may hold more matches */
+    fireEvent.click(screen.getByRole("button", { name: /show more/i }));
+    await vi.waitFor(() => expect(deeper).toHaveBeenCalledTimes(1));
+  });
+
+  it("resets the position when the filter changes, not on new data", () => {
+    setWindow([accepting, checkinLive]);
+    render(ui());
+
+    fireEvent.click(screen.getByRole("button", { name: "Check-in live" }));
+    expect(screen.getByText("Live Jam")).toBeInTheDocument();
+    /* the count line reflects the fresh filter, not a leftover position */
+    expect(countLine(/showing 1 of 1/i)).toBeInTheDocument();
+  });
+
+  it("search composes with the filter and pagination", () => {
+    setWindow(manyOpen);
+    render(ui());
+
+    const search = screen.getByLabelText(/search events/i);
+    fireEvent.change(search, { target: { value: "Open #17" } });
+
+    /* exactly the matching event, no Show More needed */
+    expect(screen.getByText("Open #17")).toBeInTheDocument();
+    expect(screen.queryByText("Open #16")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /show more/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
 describe("Explore preview mode (labeled, separate)", () => {
   it("shows the sample dataset only after the user turns preview mode on", async () => {
-    /* Preview mode is opt-in; turning it on (the Profile toggle) is
-       simulated by the stored preference the provider reads. */
     window.localStorage.setItem("turnup:preview-mode", "1");
     const { previewEvents } = await import("@/lib/preview/previewData");
-    discovery.data = previewEvents();
+    setWindow(previewEvents());
     render(ui());
 
-    /* the page states it is preview data */
     expect(screen.getByText(/sample events \(preview mode\)/i)).toBeInTheDocument();
 
-    /* every category is exercisable from the sample set */
     fireEvent.click(screen.getByRole("button", { name: "Check-in live" }));
     expect(screen.getByText(/\[Sample\] Testnet Game Jam/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ended" }));
@@ -198,7 +303,7 @@ describe("Explore preview mode (labeled, separate)", () => {
 
 describe("no demo data in live mode", () => {
   it("live data never contains sample events", () => {
-    discovery.data = [accepting];
+    setWindow([accepting]);
     render(ui());
 
     expect(screen.queryByText(/\[Sample\]/i)).not.toBeInTheDocument();

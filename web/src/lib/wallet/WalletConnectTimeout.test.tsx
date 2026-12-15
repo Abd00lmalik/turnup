@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { AppProvider } from "@/lib/wallet/WalletProvider";
+import { AppProvider, CONNECT_TIMEOUT_MS } from "@/lib/wallet/WalletProvider";
 /* Pre-load the adapter module so the provider's dynamic import resolves
    immediately (the timeout race must be set up at t=0 under fake timers). */
 import "@/lib/wallet/adena";
@@ -13,10 +14,17 @@ import "@/lib/wallet/adena";
  */
 
 function Shell() {
+  /* AppProvider consumes the query client, so the probe renders inside a
+     QueryClientProvider (the app nests it the same way). */
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return (
-    <AppProvider>
-      <ConnectProbe />
-    </AppProvider>
+    <QueryClientProvider client={qc}>
+      <AppProvider>
+        <ConnectProbe />
+      </AppProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -53,9 +61,9 @@ describe("WalletProvider connect timeout", () => {
       /* while waiting, the status is connecting */
       expect(screen.getByTestId("status").textContent).toBe("connecting");
 
-      /* after the bound (45s) the flow gives up honestly */
+      /* after the bound (CONNECT_TIMEOUT_MS) the flow gives up honestly */
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(46_000);
+        await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS + 1_000);
       });
 
       expect(screen.getByTestId("status").textContent).toBe("disconnected");

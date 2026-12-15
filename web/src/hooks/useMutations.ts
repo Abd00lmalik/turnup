@@ -25,6 +25,17 @@ import {
  * next poll catches up - a committed transaction is never reported as
  * failed because the display refresh was slow.
  *
+ * CHAIN-EFFECT RESCUE (Phase 1): the chain - not the wallet's callback -
+ * is the source of truth for whether an action landed. When the wallet
+ * approves and broadcasts but never reports back (the owner-reported
+ * production freeze: the transaction was on-chain while the app sat on
+ * its loading state), a read-only watchdog (withChainRescue) starts
+ * polling the realm after RECOVERY_GRACE_MS and resolves the action as
+ * soon as the expected effect appears on-chain. Every rescue requires a
+ * pre-submit snapshot proving the effect did NOT exist before, only ever
+ * accepts a false->true transition, and never signs or resubmits
+ * anything. Definite failures surface immediately with the real reason.
+ *
  * CreateEvent extends that guarantee across the whole success flow: the
  * mutation resolves "ready" once the new event's ID is read back, or
  * "created-unlisted" when the chain (degraded RPC) has not listed it
@@ -32,17 +43,6 @@ import {
  * transaction itself is confirmed. The unlisted state carries the tx hash
  * and a read-only retry (useDiscoverCreatedEvent); no code path ever
  * resubmits the creation.
- *
- * The chain - not the wallet's callback - is the source of truth for
- * whether the event exists. A mobile wallet can approve, broadcast and
- * then never report back (the owner-reported Mises freeze: the event WAS
- * on-chain while the app sat on "Creating on-chain…" forever). Two
- * read-only recoveries close that hole (see useCreateEvent): a parallel
- * chain watchdog that starts polling the realm after RECOVERY_GRACE_MS of
- * wallet silence, and a post-error recovery pass for UNKNOWN-outcome
- * wallet failures. Both only ever accept an event that positively
- * matches the submitted parameters AND is new relative to the
- * pre-submit snapshot, and neither ever signs anything.
  */
 
 export interface TxOutcomeToast {
@@ -136,6 +136,112 @@ export const RECOVERY_GRACE_MS = 25_000;
 const RECOVERY_PASS_PAUSE_MS = 2_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Chain-effect rescue for ANY wallet-authorized action (Phase 1 core).
+ *
+ * The reported production freeze: the user approves in Adena, the
+ * transaction COMMITS on-chain, but the wallet never calls back - so the
+ * app sits on "Confirming…" with the state already changed until the
+ * user gives up and refreshes. CreateEvent already had a dedicated chain
+ * watchdog; every other action (Reserve, AcceptTransfer, OfferTransfer,
+ * RevokeTransferOffer, ActivateCheckIn, RotateSecret, Cancel, Settle,
+ * CheckIn) now gets the same guarantee through this wrapper:
+ *
+ *   - `before` snapshots the action's chain effect pre-submit (false =
+ *     not present). A failed snapshot DISARMS the rescue: without a
+ *     known before-state, an observed effect cannot be attributed to
+ *     this transaction (it could pre-date it), and the honest UNKNOWN
+ *     wallet error wins over a potentially wrong success.
+ *   - After RECOVERY_GRACE_MS of wallet silence, read-only `probe`
+ *     passes run every RECOVERY_PASS_PAUSE_MS. A false->true
+ *     transition proves the transaction committed (only a committed tx
+ *     can flip on-chain state), resolves as success with an unknown
+ *     hash, and stops the loading state without any wallet answer.
+ *   - First evidence wins: the wallet path (commit evidence or the
+ *     bounded RPC confirmation) still resolves normally whenever it
+ *     answers in time; UNKNOWN wallet errors get one bounded probe pass
+ *     before surfacing; DEFINITE failures (user rejection, on-chain
+ *     execution error) surface immediately with the real reason.
+ *   - Nothing here ever signs, broadcasts or resubmits anything, and
+ *     the rescue can never fire for an effect that already existed.
+ */
+async function withChainRescue(
+  send: () => Promise<import("@/lib/gno/tx").TxResult>,
+  spec: {
+    /** Snapshot BEFORE submit; false = effect absent. Throw disarms. */
+    before: () => Promise<boolean>;
+    /** Same predicate after; true = effect present (committed). */
+    probe: () => Promise<boolean>;
+  },
+): Promise<import("@/lib/gno/tx").TxResult> {
+  let armed = false;
+  try {
+    armed = !(await spec.before()); /* false -> armed */
+  } catch {
+    armed = false; /* unknown before-state: no rescue */
+  }
+
+  return await new Promise<import("@/lib/gno/tx").TxResult>(
+    (resolve, reject) => {
+      let done = false;
+      const finish = (settle: () => void) => {
+        if (done) return;
+        done = true;
+        settle();
+      };
+
+      /* Wallet path: commit evidence / bounded RPC confirmation. */
+      const sendP = send();
+      sendP.then(
+        (sent) => finish(() => resolve(sent)),
+        (err) =>
+          finish(async () => {
+            if (!isUnknownTxOutcome(err) || !armed) {
+              reject(err);
+              return;
+            }
+            /* UNKNOWN outcome: the wallet may still have broadcast.
+               One bounded read-only pass before surfacing the error. */
+            try {
+              if (await spec.probe()) {
+                resolve({ confirmed: true, hash: "", height: 0 });
+              } else {
+                reject(err);
+              }
+            } catch {
+              reject(err);
+            }
+          }),
+      );
+
+      /* Chain watchdog: read-only, parallel to the wallet call. */
+      if (armed) {
+        (async () => {
+          await sleep(RECOVERY_GRACE_MS);
+          while (!done) {
+            let effect = false;
+            try {
+              effect = await spec.probe();
+            } catch {
+              effect = false; /* transient read error - retry */
+            }
+            if (done) return;
+            if (effect) {
+              finish(() =>
+                resolve({ confirmed: true, hash: "", height: 0 }),
+              );
+              return;
+            }
+            await sleep(RECOVERY_PASS_PAUSE_MS);
+          }
+        })().catch(() => {
+          /* background read-only passes must never break the flow */
+        });
+      }
+    },
+  );
+}
 
 /**
  * True when a wallet/transaction error means the outcome is UNKNOWN -
@@ -242,9 +348,34 @@ async function liveTx(
   return submitRealmTx(build());
 }
 
+/* ---- read-only effect predicates (chain-as-source-of-truth) ---- */
+
+/** The caller's reservation on one event; throws on read failure. */
+async function myReservationOn(
+  wallet: string,
+  eventId: number,
+): Promise<import("@/lib/types").MyReservationInfo | null> {
+  const { fetchReservationLive } = await import("@/lib/gno/views");
+  return fetchReservationLive(eventId, wallet);
+}
+
+/** The event's lifecycle status byte, as the realm reports it. */
+async function eventStatus(eventId: number): Promise<number | undefined> {
+  const { fetchEventLive } = await import("@/lib/gno/views");
+  const ev = await fetchEventLive(eventId);
+  return ev?.status;
+}
+
+/* ------------------------------------------------------------------ */
+/* Wallet-authorized actions - every one runs through withChainRescue: */
+/* the wallet's own evidence decides when it answers, and the chain     */
+/* decides when the wallet stays silent (see withChainRescue).         */
+/* ------------------------------------------------------------------ */
+
 /** Reserve a spot: attach exactly the deposit the realm reports. */
 export function useReserve() {
   const invalidate = useInvalidate();
+  const { wallet } = useApp();
   return useMutation({
     mutationFn: async ({
       eventId,
@@ -255,11 +386,14 @@ export function useReserve() {
       depositUgnot: number;
     }) => {
       const { txReserve } = await import("@/lib/gno/tx");
-      /* Commit evidence (or the bounded RPC confirmation) decides the
-         outcome; the success feedback is immediate. The UI refresh is a
-         separate step (invalidate + periodic refetch) - a slow read can
-         never delay or fail a committed transaction. */
-      await liveTx(() => txReserve(eventId, depositUgnot));
+      if (!wallet.address) throw new Error("No connected wallet to sign the reservation.");
+      const me = wallet.address;
+      /* Rescue predicate: a reservation that did not exist before appears
+         for this wallet (only the committed Reserve tx can create it). */
+      return withChainRescue(() => liveTx(() => txReserve(eventId, depositUgnot)), {
+        before: async () => (await myReservationOn(me, eventId)) !== null,
+        probe: async () => (await myReservationOn(me, eventId).catch(() => null)) !== null,
+      });
     },
     onSuccess: invalidate,
   });
@@ -267,6 +401,7 @@ export function useReserve() {
 
 export function useOfferTransfer() {
   const invalidate = useInvalidate();
+  const { wallet } = useApp();
   return useMutation({
     mutationFn: async ({
       eventId,
@@ -276,7 +411,18 @@ export function useOfferTransfer() {
       toWallet: string;
     }) => {
       const { txOfferTransfer } = await import("@/lib/gno/tx");
-      await liveTx(() => txOfferTransfer(eventId, toWallet));
+      if (!wallet.address) throw new Error("No connected wallet to sign the offer.");
+      const me = wallet.address;
+      /* Rescue predicate: the caller's reservation gains this exact
+         pending-offer target. (Re-offering to the same wallet again is
+         not rescuable - the state is identical before and after - so the
+         armed snapshot disarms itself in that edge case.) */
+      const offeredToMe = async () =>
+        (await myReservationOn(me, eventId).catch(() => null))?.offeredTo;
+      return withChainRescue(() => liveTx(() => txOfferTransfer(eventId, toWallet)), {
+        before: async () => (await offeredToMe()) === toWallet,
+        probe: async () => (await offeredToMe()) === toWallet,
+      });
     },
     onSuccess: invalidate,
   });
@@ -284,10 +430,24 @@ export function useOfferTransfer() {
 
 export function useRevokeTransferOffer() {
   const invalidate = useInvalidate();
+  const { wallet } = useApp();
   return useMutation({
     mutationFn: async (eventId: number) => {
       const { txRevokeTransferOffer } = await import("@/lib/gno/tx");
-      await liveTx(() => txRevokeTransferOffer(eventId));
+      if (!wallet.address) throw new Error("No connected wallet to sign the revocation.");
+      const me = wallet.address;
+      /* Rescue predicate: a pending offer on the caller's reservation
+         clears. Armed only while an offer actually exists. */
+      return withChainRescue(() => liveTx(() => txRevokeTransferOffer(eventId)), {
+        before: async () => {
+          const r = await myReservationOn(me, eventId).catch(() => null);
+          return r === null || Boolean(r.offeredTo);
+        },
+        probe: async () => {
+          const r = await myReservationOn(me, eventId).catch(() => null);
+          return r !== null && !r.offeredTo;
+        },
+      });
     },
     onSuccess: invalidate,
   });
@@ -296,10 +456,18 @@ export function useRevokeTransferOffer() {
 /** Accept a reservation offered to the connected wallet. */
 export function useAcceptTransfer() {
   const invalidate = useInvalidate();
+  const { wallet } = useApp();
   return useMutation({
     mutationFn: async (eventId: number) => {
       const { txAcceptTransfer } = await import("@/lib/gno/tx");
-      await liveTx(() => txAcceptTransfer(eventId));
+      if (!wallet.address) throw new Error("No connected wallet to sign the acceptance.");
+      const me = wallet.address;
+      /* Rescue predicate: the receiver held no reservation before and
+         holds one afterwards (only the committed accept moves it). */
+      return withChainRescue(() => liveTx(() => txAcceptTransfer(eventId)), {
+        before: async () => (await myReservationOn(me, eventId)) !== null,
+        probe: async () => (await myReservationOn(me, eventId).catch(() => null)) !== null,
+      });
     },
     onSuccess: invalidate,
   });
@@ -308,14 +476,21 @@ export function useAcceptTransfer() {
 /** Guest check-in: payload = turnup://checkin/<eventID>/<secret> or raw secret. */
 export function useCheckIn() {
   const invalidate = useInvalidate();
+  const { wallet } = useApp();
   return useMutation({
     mutationFn: async (payload: { eventId: number; secret: string }) => {
       const { txCheckIn } = await import("@/lib/gno/tx");
-      /* Commit evidence decides the outcome; the deposit refund happened
-         in that committed transaction. The UI refresh follows separately
-         (invalidate + periodic refetch) - a slow read never delays the
-         check-in success feedback. */
-      await liveTx(() => txCheckIn(payload.eventId, payload.secret));
+      if (!wallet.address) throw new Error("No connected wallet to sign the check-in.");
+      const me = wallet.address;
+      const { ReservationState } = await import("@/lib/gno/constants");
+      /* Rescue predicate: an ACTIVE reservation of the caller becomes
+         CheckedIn (the refund rides in the same committed tx). */
+      const stateOf = async () =>
+        (await myReservationOn(me, payload.eventId).catch(() => null))?.state;
+      return withChainRescue(() => liveTx(() => txCheckIn(payload.eventId, payload.secret)), {
+        before: async () => (await stateOf()) === ReservationState.CheckedIn,
+        probe: async () => (await stateOf()) === ReservationState.CheckedIn,
+      });
     },
     onSuccess: invalidate,
   });
@@ -326,7 +501,13 @@ export function useActivateCheckIn() {
   return useMutation({
     mutationFn: async (eventId: number) => {
       const { txActivateCheckIn } = await import("@/lib/gno/tx");
-      await liveTx(() => txActivateCheckIn(eventId));
+      const { EventStatus } = await import("@/lib/gno/constants");
+      /* Rescue predicate: the event's status byte flips Open ->
+         CheckInActive (only the committed activation flips it). */
+      return withChainRescue(() => liveTx(() => txActivateCheckIn(eventId)), {
+        before: async () => (await eventStatus(eventId)) === EventStatus.CheckInActive,
+        probe: async () => (await eventStatus(eventId)) === EventStatus.CheckInActive,
+      });
     },
     onSuccess: invalidate,
   });
@@ -343,7 +524,18 @@ export function useRotateSecret() {
       newSecret: string;
     }) => {
       const { txRotateCheckInSecret } = await import("@/lib/gno/tx");
-      await liveTx(() => txRotateCheckInSecret(eventId, newSecret));
+      const { buildCheckInPayload } = await import("@/lib/gno/qr");
+      /* Rescue predicate: the realm's QR payload becomes exactly the
+         payload built from the new secret (rotation committed). Armed
+         only while the old payload differs. */
+      const qrIs = async () => {
+        const { fetchEventQRLive } = await import("@/lib/gno/views");
+        return fetchEventQRLive(eventId).catch(() => null);
+      };
+      return withChainRescue(() => liveTx(() => txRotateCheckInSecret(eventId, newSecret)), {
+        before: async () => (await qrIs()) === buildCheckInPayload(eventId, newSecret),
+        probe: async () => (await qrIs()) === buildCheckInPayload(eventId, newSecret),
+      });
     },
     onSuccess: invalidate,
   });
@@ -354,7 +546,11 @@ export function useCancelEvent() {
   return useMutation({
     mutationFn: async (eventId: number) => {
       const { txCancelEvent } = await import("@/lib/gno/tx");
-      await liveTx(() => txCancelEvent(eventId));
+      const { EventStatus } = await import("@/lib/gno/constants");
+      return withChainRescue(() => liveTx(() => txCancelEvent(eventId)), {
+        before: async () => (await eventStatus(eventId)) === EventStatus.Cancelled,
+        probe: async () => (await eventStatus(eventId)) === EventStatus.Cancelled,
+      });
     },
     onSuccess: invalidate,
   });
@@ -365,7 +561,11 @@ export function useSettleEvent() {
   return useMutation({
     mutationFn: async (eventId: number) => {
       const { txSettle } = await import("@/lib/gno/tx");
-      await liveTx(() => txSettle(eventId));
+      const { EventStatus } = await import("@/lib/gno/constants");
+      return withChainRescue(() => liveTx(() => txSettle(eventId)), {
+        before: async () => (await eventStatus(eventId)) === EventStatus.Settled,
+        probe: async () => (await eventStatus(eventId)) === EventStatus.Settled,
+      });
     },
     onSuccess: invalidate,
   });

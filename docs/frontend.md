@@ -54,12 +54,22 @@ Single source of truth: `web/src/styles/tokens.css` (Tailwind v4 `@theme`).
 Signing goes through the Adena browser extension
 (`web/src/lib/wallet/adena.ts`):
 
-- `window.adena.AddEstablish("TurnUp")` - site connection
+- `window.adena.AddEstablish("TurnUp")` - site connection (waits for the
+  human; `4001 ALREADY_CONNECTED` is treated as success)
 - `window.adena.GetAccount()` - address, balance, chain ID (the adapter
-  refuses a wrong chain with a clear message)
+  refuses a wrong chain with a clear message). After a fresh approval the
+  wallet can briefly still answer `1000 NOT_CONNECTED` (authorization
+  propagation); the adapter retries these transient codes with
+  per-attempt bounds instead of leaving the button spinning.
 - `window.adena.DoContract({ messages: [{ type: "/vm.m_call", … }] })` -
   signs and broadcasts; response codes map to user-facing messages
-  (rejected, locked, timeout, …)
+  (rejected, locked, timeout, …). Code `4001` is overloaded
+  (docs.adena.app/integrations/errors): the message is matched by the
+  response `type` first, and a wallet-reported transaction failure also
+  surfaces the chain's own `data.error`/`data.log` reason.
+- `window.adena.On("changedAccount", cb)` / `On("changedNetwork", cb)` -
+  instant account/network-change reflection while connected (the 8s poll
+  remains the backstop for lock/uninstall, which fire no event).
 
 Reads go through `@gnolang/gno-js-client` v4
 (`GnoJSONRPCProvider`, `evaluateExpressionJSON` + the official
@@ -73,11 +83,34 @@ read throws a `ReferenceError: Buffer is not defined` in browsers.
 Node where Buffer exists - this gap is invisible to unit tests and was
 caught by browser verification against the deployed realm.)
 
-### Confirmation gate
+### Transaction lifecycle (Phase 1 hardening)
 
-Adena reports *submission*, not inclusion. Live mutations call
-`waitForTransaction` after signing; only inclusion flips the UI to
-success. "Submitted but not confirmed" is always shown as such.
+Wallet approval is never treated as success. Every wallet-authorized
+action resolves only on one of three pieces of EVIDENCE, first one
+wins (`web/src/hooks/useMutations.ts` → `withChainRescue`):
+
+1. **Commit evidence** - Adena's `DoContract` waits for the block and
+   returns `hash` + `height` + `deliverTx`; a failed `deliverTx` throws
+   the realm's own panic message.
+2. **Bounded RPC confirmation** - a hash-only wallet response is
+   watched via the RPC `tx` endpoint (2s interval, 45s budget);
+   not-included-yet stays honestly "pending", never success or failure.
+3. **Chain-effect rescue** - when the wallet approves, broadcasts, and
+   then never reports back (the owner-reported production freeze), a
+   read-only watchdog starts polling the realm after 25s of wallet
+   silence and resolves the action as soon as the expected effect is
+   observable on-chain (a reservation appears, the status flips, the QR
+   payload changes, …). The rescue REQUIRES a pre-submit snapshot
+   proving the effect did not already exist, accepts only a
+   false→true transition, and never signs or resubmits anything.
+
+Every step is individually bounded (wallet request 90s, RPC
+confirmation 45s, per-read RPC timeout 8s via the fetch shim), so no
+action can spin forever; definite failures surface immediately with
+the real reason, and unknown outcomes are phrased as "may still be
+processing", never as success. Buttons disable while pending (no
+double submissions), and the realm itself enforces idempotency (one
+reservation per wallet per event, duplicate check-in rejected).
 
 ## Contract mapping
 
@@ -98,6 +131,22 @@ Every UI action maps 1:1 to a realm entry point (`web/src/lib/gno/tx.ts`):
 | (edit details) | `UpdateEventDetails(...)` | reserved for a future organizer edit screen |
 
 ### Read-only discovery views (delivered in Phase 4.5; consumed since Phase 4.6)
+
+Discovery listings (Home "What's on", Explore) use the **windowed**
+read (`fetchRecentEventsLive`): `AllEventIDs()` plus batched `EventView`
+reads of only the NEWEST slice (24 events initially, +24 per window
+growth), newest-first - the entire history is never fetched up front.
+Listings follow one priority rule everywhere
+(`web/src/lib/events/prioritize.ts`): **open → check-in-live → ended**,
+most recent first within each status (IDs are creation order), and page
+**five events at a time** via Show More (growing the window on demand
+when the filtered list is exhausted but deeper history exists). Filters
+and search on Explore compose with the pagination; the position resets
+only on a deliberate filter/search change, never on background
+refetches. Personal lists (dashboard, my spots) order by the same
+priority rule. The full-list read (`fetchEventsLive`) remains for
+wallet pairing (My Spots/dashboard), which must see reservations on
+any historical event.
 
 The realm exposes the three views this frontend reads for discovery,
 event detail and wallet state (`r/turnup/views.gno`, with the

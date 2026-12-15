@@ -16,7 +16,11 @@ import {
 import { useApp } from "@/lib/wallet/WalletProvider";
 import { usePreviewMode } from "@/lib/preview/PreviewProvider";
 import { landingDemoEvents } from "@/lib/preview/demoEvents";
-import { useDiscovery, useMySpots } from "@/hooks/useEvents";
+import { useDiscoveryWindow, useMySpots, useShowMoreEvents } from "@/hooks/useEvents";
+import {
+  eventsInCategory,
+  priorityCategory,
+} from "@/lib/events/prioritize";
 import { classifyEvent } from "@/lib/events/categorize";
 import { useNow } from "@/hooks/useNow";
 import { ReservationState } from "@/lib/gno/constants";
@@ -83,7 +87,7 @@ function DemoEventsSection({
 export function HomePage() {
   const navigate = useNavigate();
   const { wallet } = useApp();
-  const events = useDiscovery();
+  const events = useDiscoveryWindow();
   const { pairs, isLoading: spotsLoading } = useMySpots();
   const nowSec = useNow(1_000) / 1000;
 
@@ -98,20 +102,26 @@ export function HomePage() {
     0,
   );
 
-  /* What's on = genuinely reservable events first (contract status +
-     cutoff + capacity), then anything upcoming in the open phase. */
-  const openPhase = (events.data ?? [])
-    .map((e) => ({ event: e, cls: classifyEvent(e, nowSec) }))
-    .filter(({ cls }) => cls.category === "open" || cls.category === "checkin")
-    .sort((a, b) => {
-      const rank = (x: typeof a) =>
-        x.cls.category === "open" && x.cls.availability === "accepting" ? 0 : 1;
-      return rank(a) - rank(b) || a.event.eventTime - b.event.eventTime;
-    })
-    .slice(0, 6);
-  const acceptingCount = openPhase.filter(
-    ({ cls }) => cls.availability === "accepting",
-  ).length;
+  /* What's on follows the discovery priority (see lib/events/prioritize):
+     open events beat check-in-live events beat ended events, and within
+     the winning category the MOST RECENT events come first - old ended
+     events never sit ahead of available open ones. The list pages five
+     events at a time; Show More reveals the next five and grows the
+     discovery window on demand instead of ever fetching the whole
+     history up front. */
+  const category = priorityCategory(events.events, nowSec);
+  const categoryEvents = useMemo(
+    () => (category ? eventsInCategory(events.events, category, nowSec) : []),
+    [events.events, category, nowSec],
+  );
+  const pager = useShowMoreEvents(categoryEvents, events);
+  const acceptingCount = useMemo(
+    () =>
+      categoryEvents.filter(
+        (e) => classifyEvent(e, nowSec).availability === "accepting",
+      ).length,
+    [categoryEvents, nowSec],
+  );
 
   return (
     <div className="space-y-8">
@@ -192,7 +202,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        {(events.isLoading || events.isError) && !events.data ? (
+        {(events.isLoading || events.isError) && events.events.length === 0 ? (
           /* Initial load only: a cached read (staleTime window) shows
              content immediately instead of skeletons. */
           events.isLoading ? (
@@ -204,13 +214,13 @@ export function HomePage() {
           ) : (
             /* First load failed with nothing to show: an honest error with
                a retry - never an endless skeleton - plus the clearly
-               labeled samples so the landing page is never dead while
+               labeled samples so the home page is never dead while
                Onyx is unreachable (owner-approved 2026-12-13). */
             <div className="mt-3 space-y-4">
               <SectionErrorState
                 description={queryErrorMessage(events.error)}
                 hint="No need to reload - the app keeps retrying every 20 seconds and clears itself as soon as Onyx answers."
-                onRetry={() => void events.refetch()}
+                onRetry={events.refetch}
               />
               <DemoEventsSection
                 demoEvents={demoEvents}
@@ -218,40 +228,71 @@ export function HomePage() {
               />
             </div>
           )
-        ) : (
+        ) : events.events.length > 0 && category && pager.shown.length > 0 ? (
           <>
             {/* A failed background refresh keeps the loaded events. */}
             {events.isError && (
               <div className="mt-3">
-                <StaleDataNotice onRetry={() => void events.refetch()} />
+                <StaleDataNotice onRetry={events.refetch} />
               </div>
             )}
-            {openPhase.length === 0 ? (
-              <div className="mt-3 space-y-4">
-                <SectionEmptyState
-                  title="No open events right now"
-                  description="Nothing is accepting reservations at the moment. Be the first to host the next one - or browse the samples below to see how a TurnUp event looks."
-                  action={
-                    <Button size="sm" onClick={() => navigate("/app/create")}>
-                      Create an event
-                    </Button>
-                  }
-                />
-                <DemoEventsSection
-                  demoEvents={demoEvents}
-                  intro="Here is what your event could look like."
-                />
-              </div>
-            ) : (
-              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {openPhase.map(({ event }) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
+            <p className="mt-3 text-[13px] font-semibold text-ink-muted">
+              {category === "open"
+                ? "Open events, newest first"
+                : category === "checkin"
+                  ? "Check-in is live at these events right now"
+                  : "The most recent events - all in the past"}
+              <span className="font-normal text-ink-muted/80">
+                {" "}
+                · {pager.shown.length} of {categoryEvents.length}
+                {events.totalKnown !== null && !events.complete
+                  ? " loaded"
+                  : ""}
+              </span>
+            </p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {pager.shown.map((event) => (
+                <EventCard key={event.id} event={event} />
+              ))}
+            </div>
+            {pager.hasMore && (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={pager.loadingMore}
+                  onClick={() => void pager.showMore()}
+                >
+                  Show more
+                </Button>
               </div>
             )}
           </>
+        ) : (
+          /* Nothing on the realm at all (or only an unreadable set): the
+             labeled samples show what hosting looks like - real content
+             in any priority category replaces them. */
+          <div className="mt-3 space-y-4">
+            <SectionEmptyState
+              title={events.isError ? "Events could not be read" : "No events yet"}
+              description={
+                events.isError
+                  ? "The chain could not be reached. The app keeps retrying in the background."
+                  : "Nothing has been hosted on the realm yet. Be the first - or browse the samples below to see how a TurnUp event looks."
+              }
+              action={
+                <Button size="sm" onClick={() => navigate("/app/create")}>
+                  Create an event
+                </Button>
+              }
+            />
+            <DemoEventsSection
+              demoEvents={demoEvents}
+              intro="Here is what your event could look like."
+            />
+          </div>
         )}
-        {!events.isLoading && !events.isError && acceptingCount > 0 && (
+        {!events.isLoading && !events.isError && category === "open" && acceptingCount > 0 && (
           <p className="mt-3 text-[13px] text-ink-muted">
             <span className="num font-semibold text-ink">{acceptingCount}</span>{" "}
             {acceptingCount === 1 ? "event is" : "events are"} accepting reservations right

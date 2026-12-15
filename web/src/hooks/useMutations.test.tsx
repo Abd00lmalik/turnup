@@ -6,11 +6,13 @@ import {
   useDiscoverCreatedEvent,
   useReserve,
   useCheckIn,
+  useActivateCheckIn,
   describeTxError,
   RECOVERY_GRACE_MS,
 } from "@/hooks/useMutations";
 import { Policy } from "@/lib/gno/constants";
-import type { EventInfo } from "@/lib/types";
+import type { EventInfo, MyReservationInfo } from "@/lib/types";
+import { AdenaSilentError } from "@/lib/wallet/adena";
 
 /**
  * Live-mode mutation semantics: wallet approval is not success. The
@@ -118,6 +120,7 @@ let hooks: {
   discover: ReturnType<typeof useDiscoverCreatedEvent>;
   reserve: ReturnType<typeof useReserve>;
   checkIn: ReturnType<typeof useCheckIn>;
+  activate: ReturnType<typeof useActivateCheckIn>;
 };
 
 function Probe() {
@@ -126,6 +129,7 @@ function Probe() {
     discover: useDiscoverCreatedEvent(),
     reserve: useReserve(),
     checkIn: useCheckIn(),
+    activate: useActivateCheckIn(),
   };
   return null;
 }
@@ -473,7 +477,8 @@ describe("useReserve (live)", () => {
 
   it("resolves immediately on commit evidence even while chain reads fail (the display catches up later)", async () => {
     /* A degraded RPC must never delay or fail a committed transaction:
-     the success is decided by the wallet's commit evidence alone. */
+     the success is decided by the wallet's commit evidence alone. The
+     read-only rescue snapshot may fail (it simply disarms the rescue). */
     mockCallRealm.mockResolvedValue(COMMIT_EVIDENCE);
     fetchReservationLive.mockRejectedValue(new Error("timeout"));
 
@@ -483,8 +488,9 @@ describe("useReserve (live)", () => {
       await promise;
     });
 
-    /* no state-read pass in the critical path, and no RPC confirmation */
-    expect(fetchReservationLive).not.toHaveBeenCalled();
+    /* the (at most one) rescue snapshot never blocks or fails the flow,
+       and no RPC confirmation is needed on commit evidence */
+    expect(fetchReservationLive.mock.calls.length).toBeLessThanOrEqual(1);
     expect(mockConfirm).not.toHaveBeenCalled();
     expect(appState.refresh).toHaveBeenCalled();
   });
@@ -514,8 +520,10 @@ describe("useCheckIn (live)", () => {
       expect.objectContaining({ func: "CheckIn", args: ["5", "s3cret"] }),
     );
     /* the deposit refund happened in the committed transaction itself;
-       the display refresh is a separate, non-blocking step */
-    expect(fetchReservationLive).not.toHaveBeenCalled();
+       the display refresh is separate. The rescue machinery may have
+       taken its single read-only pre-submit snapshot - that is the
+       chain-as-source-of-truth arming read, never a blocker. */
+    expect(fetchReservationLive.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
   it("rejects when the realm rejects the check-in (duplicate/invalid secret)", async () => {
@@ -530,6 +538,154 @@ describe("useCheckIn (live)", () => {
     );
     await vi.advanceTimersByTimeAsync(0);
     await expectation;
+  });
+});
+
+describe("chain-effect rescue (the silent-wallet freeze, Phase 1)", () => {
+  const reservation = (state: number): MyReservationInfo => ({
+    eventId: 5,
+    state: state as MyReservationInfo["state"],
+    depositUgnot: 5_000_000,
+    holder: ORG,
+    createdAt: 1,
+  });
+
+  beforeEach(() => {
+    fetchReservationLive.mockReset();
+    fetchEventLive.mockReset();
+  });
+
+  it("resolves Reserve as soon as the chain shows the spot while the wallet stays silent", async () => {
+    /* The owner-reported freeze: the user approved, the transaction
+       committed, but the wallet never called back. The chain watchdog
+       proves the effect and stops the loading state. */
+    mockCallRealm.mockImplementation(() => new Promise(() => {}));
+    fetchReservationLive
+      .mockResolvedValueOnce(null) /* pre-submit: no reservation */
+      .mockResolvedValue(reservation(1)); /* the rescue probe sees it */
+
+    const promise = hooks.reserve.mutateAsync({
+      eventId: 5,
+      depositUgnot: 5_000_000,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const expectation = expect(promise).resolves.toEqual({
+      confirmed: true,
+      hash: "",
+      height: 0,
+    });
+    /* after the grace period the read-only probe pass runs */
+    await vi.advanceTimersByTimeAsync(RECOVERY_GRACE_MS + 3_000);
+    await expectation;
+    expect(appState.refresh).toHaveBeenCalled();
+  });
+
+  it("rescues ActivateCheckIn from a silent wallet when the status flips on-chain", async () => {
+    mockCallRealm.mockImplementation(() => new Promise(() => {}));
+    fetchEventLive
+      .mockResolvedValueOnce(eventView(5)) /* before: still open */
+      .mockResolvedValue({ ...eventView(5), status: 2 }); /* probe: live */
+
+    const promise = hooks.activate.mutateAsync(5);
+    await vi.advanceTimersByTimeAsync(0);
+    const expectation = expect(promise).resolves.toEqual({
+      confirmed: true,
+      hash: "",
+      height: 0,
+    });
+    await vi.advanceTimersByTimeAsync(RECOVERY_GRACE_MS + 3_000);
+    await expectation;
+  });
+
+  it("never rescues into a false success when the pre-submit snapshot failed (honest UNKNOWN wins)", async () => {
+    /* Snapshot read failed (degraded RPC): a reservation observed later
+       cannot be attributed to THIS transaction - the rescue must stay
+       disarmed and the unknown outcome surfaces as-is. */
+    fetchReservationLive.mockRejectedValue(new Error("rpc down"));
+    mockCallRealm.mockRejectedValue(new AdenaSilentError());
+
+    const promise = hooks.reserve.mutateAsync({
+      eventId: 5,
+      depositUgnot: 5_000_000,
+    });
+    const expectation = expect(promise).rejects.toBeInstanceOf(AdenaSilentError);
+    await vi.advanceTimersByTimeAsync(0);
+    await expectation;
+  });
+
+  it("never rescues when the effect already existed before the transaction", async () => {
+    /* The wallet holds a reservation from an earlier session: a probe
+       pass would see it immediately, but the armed snapshot disarms -
+       a pre-existing effect is not this transaction's success. */
+    fetchReservationLive.mockResolvedValue(reservation(1));
+    mockCallRealm.mockRejectedValue(new AdenaSilentError());
+
+    const promise = hooks.reserve.mutateAsync({
+      eventId: 5,
+      depositUgnot: 5_000_000,
+    });
+    const expectation = expect(promise).rejects.toBeInstanceOf(AdenaSilentError);
+    await vi.advanceTimersByTimeAsync(0);
+    await expectation;
+  });
+
+  it("rescues an UNKNOWN wallet outcome through the post-error probe pass", async () => {
+    /* The wallet answered with a timeout (UNKNOWN): one read-only pass
+       finds the effect and the action resolves instead of erroring. */
+    fetchReservationLive
+      .mockResolvedValueOnce(null) /* before: no reservation */
+      .mockResolvedValue(reservation(1));
+    mockCallRealm.mockRejectedValue(new AdenaSilentError());
+
+    const promise = hooks.reserve.mutateAsync({
+      eventId: 5,
+      depositUgnot: 5_000_000,
+    });
+    const expectation = expect(promise).resolves.toEqual({
+      confirmed: true,
+      hash: "",
+      height: 0,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await expectation;
+  });
+
+  it("rescues CheckIn when the reservation state flips to CheckedIn on-chain", async () => {
+    mockCallRealm.mockImplementation(() => new Promise(() => {}));
+    fetchReservationLive
+      .mockResolvedValueOnce(reservation(1)) /* before: active */
+      .mockResolvedValue(reservation(2)); /* probe: checked in */
+
+    const promise = hooks.checkIn.mutateAsync({ eventId: 5, secret: "s3cret" });
+    await vi.advanceTimersByTimeAsync(0);
+    const expectation = expect(promise).resolves.toEqual({
+      confirmed: true,
+      hash: "",
+      height: 0,
+    });
+    await vi.advanceTimersByTimeAsync(RECOVERY_GRACE_MS + 3_000);
+    await expectation;
+  });
+
+  it("does not resubmit anything during a rescue (read-only by construction)", async () => {
+    mockCallRealm.mockImplementation(() => new Promise(() => {}));
+    fetchReservationLive
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(reservation(1));
+
+    const promise = hooks.reserve.mutateAsync({
+      eventId: 5,
+      depositUgnot: 5_000_000,
+    });
+    await vi.advanceTimersByTimeAsync(RECOVERY_GRACE_MS + 10_000);
+    await expect(promise).resolves.toEqual({
+      confirmed: true,
+      hash: "",
+      height: 0,
+    });
+    /* exactly one wallet submission ever happened - the rescue never
+       signs or broadcasts a second transaction */
+    expect(mockCallRealm).toHaveBeenCalledTimes(1);
   });
 });
 

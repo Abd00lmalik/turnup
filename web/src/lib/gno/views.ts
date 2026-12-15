@@ -266,6 +266,62 @@ export async function fetchEventsLive(): Promise<EventInfo[]> {
     .sort((a, b) => a.eventTime - b.eventTime);
 }
 
+/* ---- windowed discovery (Phase 3: efficient pagination) ---- */
+
+/** What one windowed discovery read produced. */
+export interface RecentEvents {
+  /** The newest `count` events, newest first (IDs are creation order). */
+  events: EventInfo[];
+  /** How many events exist on the realm in total (AllEventIDs length). */
+  totalKnown: number;
+}
+
+/**
+ * Read only the newest slice of the event history: the discovery view
+ * (AllEventIDs) plus batched EventView reads of just the last `count`
+ * IDs. Discovery listings (Home, Explore) paginate five at a time and
+ * must not fetch the entire history up front; the window grows on Show
+ * More. Because event IDs are assigned in creation order and never
+ * reused, "newest" = the highest IDs, so the window is exact. A read
+ * where EVERY batch request fails after AllEventIDs answered surfaces as
+ * an error (same integrity rule as fetchEventsLive), never as an empty
+ * list.
+ */
+export async function fetchRecentEventsLive(count: number): Promise<RecentEvents> {
+  const ids = await fetchEventIds();
+  const totalKnown = ids.length;
+  const windowIds = ids.slice(Math.max(0, ids.length - count));
+
+  const chunks: number[][] = [];
+  for (let i = 0; i < windowIds.length; i += EVENT_BATCH_SIZE) {
+    chunks.push(windowIds.slice(i, i + EVENT_BATCH_SIZE));
+  }
+
+  let requestFailures = 0;
+  const batches = await Promise.all(
+    chunks.map((chunkIds) =>
+      evalArray(eventBatchExpression(chunkIds))
+        .then((values) => parseEventBatch(values))
+        .catch(() => {
+          requestFailures += 1;
+          return chunkIds.map(() => null);
+        }),
+    ),
+  );
+
+  if (chunks.length > 0 && requestFailures === chunks.length) {
+    throw new Error(
+      "The Onyx network did not answer in time. This is usually temporary - retrying normally works.",
+    );
+  }
+
+  const events = batches
+    .flat()
+    .filter((e): e is EventInfo => e !== null)
+    .sort((a, b) => b.id - a.id); /* newest first */
+  return { events, totalKnown };
+}
+
 export async function fetchEventLive(eventId: number): Promise<EventInfo | undefined> {
   try {
     return parseEventView(await evalStructFields(`EventView(${eventId})`)) ?? undefined;

@@ -170,6 +170,7 @@ import {
   parseBroadcastData,
   broadcastFailureMessage,
   adenaCallRealm,
+  AdenaError,
   AdenaSilentError,
   WALLET_TX_TIMEOUT_MS,
 } from "@/lib/wallet/adena";
@@ -332,5 +333,58 @@ describe("adenaCallRealm bound", () => {
     });
 
     await expect(adenaCallRealm(CALL)).rejects.toThrow(/rejected in your wallet/i);
+  });
+});
+
+describe("AdenaError (type-aware messages + chain failure detail)", () => {
+  it("matches the overloaded 4001 by its type, not just the code", () => {
+    /* 4001 covers ALREADY_CONNECTED, TRANSACTION_FAILED, NETWORK_TIMEOUT
+       and more (docs.adena.app/integrations/errors) - the type decides. */
+    const already = new AdenaError({
+      code: 4001, status: "failure", type: "ALREADY_CONNECTED", message: "x",
+    });
+    const timeout = new AdenaError({
+      code: 4001, status: "failure", type: "NETWORK_TIMEOUT", message: "x",
+    });
+    const unknown = new AdenaError({
+      code: 4242, status: "failure", type: "SOMETHING_NEW", message: "wallet said this",
+    });
+    expect(already.message).toMatch(/already connected/i);
+    expect(timeout.message).toMatch(/network connection timed out/i);
+    expect(unknown.message).toBe("wallet said this");
+  });
+
+  it("appends the chain's real rejection reason the wallet relayed in data", () => {
+    const err = new AdenaError({
+      code: 4001,
+      status: "failure",
+      type: "TRANSACTION_FAILED",
+      message: "x",
+      data: { error: "turnup: the event is full" },
+    });
+    expect(err.message).toMatch(/the wallet could not execute the transaction/i);
+    expect(err.message).toMatch(/turnup: the event is full/i);
+  });
+
+  it("extracts the reason from data.error objects (message/value) and success:false logs", () => {
+    const objectErr = new AdenaError({
+      code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "x",
+      data: { error: { message: "turnup: invalid check-in authorization" } },
+    });
+    expect(objectErr.message).toMatch(/invalid check-in authorization/i);
+
+    const logErr = new AdenaError({
+      code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "x",
+      data: { log: "msg:0,success:false,log:turnup: one reservation per wallet per event,events:[]" },
+    });
+    expect(logErr.message).toMatch(/one reservation per wallet per event/i);
+  });
+
+  it("keeps the friendly message when data carries nothing usable", () => {
+    const err = new AdenaError({
+      code: 4000, status: "failure", type: "TRANSACTION_REJECTED", message: "x",
+      data: {},
+    });
+    expect(err.message).toMatch(/rejected in your wallet/i);
   });
 });

@@ -1,4 +1,5 @@
 import { act, render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNT_POLL_MS,
@@ -54,8 +55,9 @@ const ADDR_B = "g1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 function installAdena(
   overrides: Partial<{
-    AddEstablish: () => MockResponse;
+    AddEstablish: () => MockResponse | Promise<MockResponse>;
     GetAccount: () => MockResponse;
+    On?: (key: string, cb: (arg: string) => void) => void;
   }> = {},
 ) {
   window.adena = {
@@ -64,6 +66,7 @@ function installAdena(
       overrides.GetAccount ??
       vi.fn(() => ok({ address: ADDR_A, coins: "25000000ugnot", chainId: "onyx-1" })),
     DoContract: vi.fn(),
+    ...(overrides.On ? { On: vi.fn(overrides.On) } : {}),
   } as unknown as NonNullable<Window["adena"]>;
 }
 
@@ -84,11 +87,20 @@ function Probe() {
 
 function renderProvider(provider = AppProvider) {
   const P = provider;
+  /* AppProvider consumes the query client (wallet-scoped cache
+     invalidation on account switches), so the probe renders inside a
+     fresh QueryClientProvider per test. */
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   render(
-    <P>
-      <Probe />
-    </P>,
+    <QueryClientProvider client={qc}>
+      <P>
+        <Probe />
+      </P>
+    </QueryClientProvider>,
   );
+  return qc;
 }
 
 /* --------------------------------------------------------------- */
@@ -219,6 +231,65 @@ describe("wallet connection (Adena only, never a simulated fallback)", () => {
     expect(api.wallet.address).toBeUndefined();
     expect(api.wallet.error).toMatch(/transport unavailable/i);
   });
+
+  it("connects through Adena's post-approval propagation window without a second click", async () => {
+    /* The reported freeze: the user approves, but Adena's content
+       script still answers NOT_CONNECTED for a moment. The adapter now
+       retries the account read across that window instead of spinning
+       or erroring. Real timers: the propagation pause is ~1s of real
+       time and the flow must survive it. */
+    const AddEstablish = vi.fn(() => ok());
+    let answered = 0;
+    const GetAccount = vi.fn(() => {
+      answered += 1;
+      if (answered === 1) {
+        return err(1000, "NOT_CONNECTED");
+      }
+      return ok({ address: ADDR_A, coins: "25000000ugnot", chainId: "onyx-1" });
+    });
+    installAdena({ AddEstablish, GetAccount });
+
+    renderProvider();
+    await act(async () => {
+      await api.connect();
+    });
+
+    expect(api.wallet.status).toBe("connected");
+    expect(api.wallet.address).toBe(ADDR_A);
+    expect(GetAccount).toHaveBeenCalledTimes(2);
+  }, 15_000);
+
+  it("ignores repeated Connect clicks while a prompt is open (one establish at a time)", async () => {
+    let release: (() => void) | null = null;
+    const AddEstablish = vi.fn(
+      () =>
+        new Promise<MockResponse>((resolve) => {
+          release = () => resolve(ok());
+        }),
+    );
+    installAdena({ AddEstablish });
+
+    renderProvider();
+    let first: Promise<void> | null = null;
+    await act(async () => {
+      first = api.connect();
+      /* let the first click reach the (never-resolving) prompt */
+      await vi.waitFor(() => expect(AddEstablish).toHaveBeenCalledTimes(1));
+    });
+
+    /* A second click while the first prompt is still open must be a
+       no-op - no second AddEstablish, no second popup. */
+    await act(async () => {
+      await api.connect();
+    });
+    expect(AddEstablish).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      release?.();
+      await first;
+    });
+    expect(api.wallet.status).toBe("connected");
+  });
 });
 
 describe("account change handling while connected", () => {
@@ -258,6 +329,45 @@ describe("account change handling while connected", () => {
     expect(api.wallet.status).toBe("connected");
     expect(api.wallet.address).toBe(ADDR_B);
     expect(api.wallet.balanceUgnot).toBe(9_000_000);
+  });
+
+  it("reflects an Adena account-change event immediately (no poll wait, wallet-scoped caches dropped)", async () => {
+    vi.useFakeTimers();
+    const GetAccount = vi.fn(() =>
+      ok({ address: ADDR_A, coins: "25000000ugnot", chainId: "onyx-1" }),
+    );
+    const listeners = new Map<string, (arg: string) => void>();
+    installAdena({
+      GetAccount,
+      On: (key, cb) => {
+        listeners.set(key, cb);
+      },
+    });
+
+    const qc = renderProvider();
+    /* Seed a wallet-scoped cache entry so the invalidation is visible. */
+    qc.setQueryData(["my-reservations", ADDR_A], []);
+
+    await act(async () => {
+      await api.connect();
+    });
+    expect(api.wallet.address).toBe(ADDR_A);
+
+    /* The user switches account: Adena fires the changedAccount event. */
+    GetAccount.mockImplementation(() =>
+      ok({ address: ADDR_B, coins: "7000000ugnot", chainId: "onyx-1" }),
+    );
+    await act(async () => {
+      listeners.get("changedAccount")?.(ADDR_B);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    /* The new address appears immediately - no 8s poll wait: */
+    expect(api.wallet.status).toBe("connected");
+    expect(api.wallet.address).toBe(ADDR_B);
+    expect(api.wallet.balanceUgnot).toBe(7_000_000);
+    /* The previous wallet's reservation cache was invalidated. */
+    expect(qc.getQueryState(["my-reservations", ADDR_A])?.isInvalidated).toBe(true);
   });
 
   it("disconnects with a clear message when the wallet locks mid-session", async () => {

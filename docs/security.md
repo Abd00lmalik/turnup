@@ -82,6 +82,16 @@ What this actually defends:
 - Before activation and after the end, nobody can check in, even with the
   secret (tested).
 - After rotation, the old secret stops working immediately (tested).
+- **Per-event isolation** (Phase 4 verification, `r/turnup/qr_isolation_test.gno`):
+  `CheckIn(eventID, secret)` compares the secret against THAT event's
+  stored secret, and the payload embeds the event ID - so Event A's QR can
+  never check a guest into Event B, even when an organizer reuses the same
+  secret string across two events (tested: a wallet holding valid
+  reservations on both events still cannot cross-use; a cancelled event's
+  QR is dead immediately because cancellation wipes the secret and the
+  status). The client generates a fresh 128-bit `crypto.getRandomValues`
+  secret for every event at creation - no timestamps, counters or
+  `Math.random()` (frontend regression-tested for uniqueness).
 
 What this cannot defend - stated plainly, as required by the specification:
 
