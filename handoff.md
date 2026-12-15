@@ -136,6 +136,20 @@ branding/layout changes beyond the specified listing behavior.
   360/390/430/768/1440px; the windowed discovery + Show More verified
   live against the real realm (5 shown → click → window grows → button
   hides when the whole history holds exactly 5 open events).
+  DEPLOYED AND VERIFIED LIVE (2026-12-15 10:12 UTC): Vercel built
+  commit `603fc0f` - production serves `index-CLeNVgeE.js`; the
+  deployed chunks were fetched and confirmed to carry the Phase 4.17
+  code: `useMutations-DbTzO0jk.js` contains the rescue-path guards
+  ("No connected wallet to sign the reservation/check-in/acceptance"),
+  `adena-QRXlGWhO.js` contains the `changedAccount`/`changedNetwork`
+  event subscriptions and the type-aware `ALREADY_CONNECTED` handling,
+  `useEvents-CwJ58DCd.js` contains the `events-window` discovery key,
+  `HomePage-QrBaKQHC.js` contains "Open events, newest first" / "Show
+  more" / "The most recent events - all in the past", and
+  `ExplorePage-CIgskL1I.js` contains the pagination count line and
+  Show More. The owner should watch for the ~25s rescue on their next
+  wallet-approved action if the wallet ever goes silent: the action
+  completes from chain evidence instead of spinning.
 
 **Live-network verification of THIS session's fixes (2026-12-11, Onyx, no
 mocks):** (a) the batched discovery reads were verified against the
